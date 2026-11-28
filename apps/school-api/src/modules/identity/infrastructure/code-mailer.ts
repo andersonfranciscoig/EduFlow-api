@@ -57,6 +57,6 @@ export class EmailCodeMailer implements CodeMailer {
 <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#8EB69B">Se não foi você, ignore este email — a sua conta continua protegida.</p></td></tr>
 </table></td></tr></table></body></html>`;
 
-    await this.mailer.send({ to: input.to, subject: copy.subject(input.school.name), html, text, tags: ["eduflow-portal", copy.tag] });
+    await this.mailer.send({ to: input.to, subject: copy.subject(input.school.name), html, text, tenant: input.school.slug, tags: ["eduflow-portal", copy.tag] });
   }
 }

@@ -110,6 +110,26 @@ CREATE TABLE IF NOT EXISTS school_snapshots (
 CREATE INDEX IF NOT EXISTS school_snapshots_day_idx ON school_snapshots (day, tenant);
 `,
   },
+  {
+    // O3 · emails: quantos, de que colégio, de que tipo e o que lhes aconteceu (por hora; nunca o destinatário)
+    version: 3,
+    sql: `
+CREATE TABLE IF NOT EXISTS email_buckets (
+  hour timestamptz NOT NULL,
+  service text NOT NULL,
+  tenant text,
+  -- ESSENTIAL (códigos, ativação, recuperação, convites, suporte: seguem sempre) | OTHER (contam para o limite)
+  category text NOT NULL,
+  tag text NOT NULL,
+  -- SENT | BLOCKED (limite do mês sem créditos) | FAILED (o fornecedor recusou)
+  outcome text NOT NULL,
+  -- enviados que gastaram créditos comprados
+  credits integer NOT NULL DEFAULT 0,
+  count integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS email_buckets_hour_idx ON email_buckets (hour, tenant);
+`,
+  },
 ];
 export const TELEMETRY_SCHEMA_VERSION = TELEMETRY_MIGRATIONS[TELEMETRY_MIGRATIONS.length - 1].version;
 
@@ -125,8 +145,8 @@ GRANT CONNECT ON DATABASE ${db} TO "${ingest}", "${panel}";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${ingest}", "${panel}";
 GRANT USAGE ON SCHEMA public TO "${ingest}", "${panel}";
-GRANT INSERT ON request_buckets, user_buckets, heartbeats, school_snapshots TO "${ingest}";
+GRANT INSERT ON request_buckets, user_buckets, heartbeats, school_snapshots, email_buckets TO "${ingest}";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${panel}";
-GRANT INSERT ON request_buckets, user_buckets, heartbeats TO "${panel}";
+GRANT INSERT ON request_buckets, user_buckets, heartbeats, email_buckets TO "${panel}";
 `;
 };

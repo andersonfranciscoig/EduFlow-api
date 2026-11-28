@@ -7,6 +7,7 @@ import { openApi } from "../../../../../../../libs/kernel/src/presentation/opena
 import { ZodValidationPipe } from "../../../../../../../libs/kernel/src/presentation/zod-validation.pipe";
 import type { StaffAccess } from "../../identity/application/ports";
 import { CurrentStaff, RequireRecentMfa, StaffAuth } from "../../identity/presentation/http/staff-auth";
+import { EmailInsights } from "../application/EmailInsights";
 import { Observability, type Period } from "../application/Observability";
 import { type MonitoringErrorCode, TelemetryStoreService } from "../application/TelemetryStoreService";
 
@@ -28,6 +29,7 @@ export class MonitoringController {
   constructor(
     private readonly store: TelemetryStoreService,
     private readonly observability: Observability,
+    private readonly emailInsights: EmailInsights,
   ) {}
 
   @Get("telemetry")
@@ -63,6 +65,14 @@ export class MonitoringController {
   @ApiOperation({ summary: "Pedidos, sucesso e erros, tempos (p50/p95), APIs vivas, áreas e colégios (com os que requerem atenção) — ?periodo=24h|7d|30d" })
   overview(@Query(periodQuery) q: { periodo: Period }) {
     return this.observability.overview(q.periodo);
+  }
+
+  @Get("emails")
+  @StaffAuth("monitoring.view")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({ summary: "Emails: hoje/mês/ano, por dia e por mês, por tipo, por colégio (limite do plano, créditos, não enviados) e créditos vendidos" })
+  emails() {
+    return this.emailInsights.overview();
   }
 
   @Get("users")

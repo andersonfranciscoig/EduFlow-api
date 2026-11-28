@@ -55,3 +55,7 @@ GRANT SELECT (id, status, ingest_url_sealed) ON public.telemetry_store TO eduflo
 -- ler note/requested_by_name é exigido pelo ON CONFLICT … EXCLUDED)
 GRANT SELECT (school_id, method, status, note, requested_by_name, requested_at), INSERT (school_id, method, note, requested_by_name),
       UPDATE (status, note, requested_by_name, requested_at, updated_at) ON public.payment_integration_requests TO eduflow_school_directory;
+-- …e o que limita os emails NÃO essenciais (O3): o limite mensal do plano pago e os créditos comprados (só números)
+GRANT SELECT (id, email_quota_monthly) ON public.plans TO eduflow_school_directory;
+GRANT SELECT (school_id, plan_id, status, created_at) ON public.subscription_orders TO eduflow_school_directory;
+GRANT SELECT (school_id, emails, status) ON public.email_credit_orders TO eduflow_school_directory;

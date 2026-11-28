@@ -61,6 +61,13 @@ export const envSchema = z
     EMAIL_REPLY_TO: z.email().default("noreply@eduflow.ao"),
     /** Ficheiro com a chave da API do Brevo (secrets/email-api.key). */
     EMAIL_API_KEY_FILE: z.string().min(1).optional(),
+    /** Site da EduFlow (área do colégio, onde o responsável compra créditos de email) — nos avisos de limite. */
+    EDUFLOW_SITE_URL: z
+      .string()
+      .trim()
+      .regex(/^https?:\/\/[^\s]+$/, "tem de ser um endereço http(s)")
+      .transform((s) => s.replace(/\/+$/, ""))
+      .default("http://localhost:3001"),
 
     // ---------------------------------------------------------------- documentos do RH
     /**

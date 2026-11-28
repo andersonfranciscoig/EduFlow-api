@@ -3,7 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { JwtModule, JwtService } from "@nestjs/jwt";
 import { BcryptPasswordHasher } from "../../../../../libs/kernel/src/infrastructure/BcryptPasswordHasher";
 import { readKeyFile } from "../../../../../libs/kernel/src/infrastructure/keys";
-import { BrevoMailer, ConsoleMailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import type { Mailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import { SCHOOL_MAILER } from "../../mail/mail.module";
 import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infrastructure/system";
 import type { Env } from "../../config/env";
 import { FamilyAuth } from "./application/FamilyAuth";
@@ -34,11 +35,8 @@ import { FamilyAuthController, FamilyController } from "./presentation/family.co
   providers: [
     {
       provide: FamilyAuth,
-      inject: [ConfigService, JwtService],
-      useFactory: (config: ConfigService<Env, true>, jwt: JwtService) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, JwtService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, jwt: JwtService, mailer: Mailer) => {
         return new FamilyAuth(
           new EmailFamilyMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })),
           new JwtFamilyTokens(jwt, config.get("JWT_EXPIRES_IN_SECONDS", { infer: true })),
@@ -51,12 +49,9 @@ import { FamilyAuthController, FamilyController } from "./presentation/family.co
     },
     {
       provide: FamilyHome,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => {
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer) => {
         // o convite ao aluno que fez 18 anos vai por email
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
         return new FamilyHome(systemClock, config.get("DEFAULT_PHONE_COUNTRY_CODE", { infer: true }), new EmailFamilyMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })), uuidGenerator);
       },
     },

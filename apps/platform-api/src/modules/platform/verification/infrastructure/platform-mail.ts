@@ -1,5 +1,5 @@
 import { readKeyFile } from "../../../../../../../libs/kernel/src/infrastructure/keys";
-import { BrevoMailer, ConsoleMailer, escapeHtml, type Mailer } from "../../../../../../../libs/kernel/src/infrastructure/mail";
+import { BrevoMailer, ConsoleMailer, escapeHtml, type Mailer, type MailMessage } from "../../../../../../../libs/kernel/src/infrastructure/mail";
 import type { VerificationCodeMailer } from "../application/EmailVerificationService";
 import type { VerificationPurpose } from "../domain/EmailVerification";
 
@@ -10,10 +10,26 @@ export function createMailer(config: {
   fromName: string;
   replyTo: string;
 }): Mailer {
-  return config.provider === "brevo" && config.apiKeyFile
-    ? new BrevoMailer(readKeyFile(config.apiKeyFile), { from: config.from, fromName: config.fromName, replyTo: config.replyTo })
-    : new ConsoleMailer();
+  const inner =
+    config.provider === "brevo" && config.apiKeyFile
+      ? new BrevoMailer(readKeyFile(config.apiKeyFile), { from: config.from, fromName: config.fromName, replyTo: config.replyTo })
+      : new ConsoleMailer();
+  // cada envio conta na telemetria (O3); os emails da plataforma nunca têm limite
+  return {
+    async send(m) {
+      try {
+        await inner.send(m);
+        platformMailHook.onSend?.(m, "SENT");
+      } catch (e) {
+        platformMailHook.onSend?.(m, "FAILED");
+        throw e;
+      }
+    },
+  };
 }
+
+/** Quem conta os emails da plataforma (a telemetria do platform-api liga-se aqui ao arrancar). */
+export const platformMailHook: { onSend?: (m: MailMessage, outcome: "SENT" | "FAILED") => void } = {};
 
 /** Moldura dos emails da plataforma (paleta do painel: #06141B → #CCD0CF). */
 export function platformEmailHtml(input: { heading: string; paragraphs: string[]; code?: string; button?: { label: string; url: string }; footnote: string }) {

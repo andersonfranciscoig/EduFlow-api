@@ -45,7 +45,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       null,
       "Se não foi você, ignore este email.",
     );
-    await this.mailer.send({ to, subject: `Pedido de cadastro recebido · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-request-received"] });
+    await this.mailer.send({ to, subject: `Pedido de cadastro recebido · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-request-received"] });
   }
 
   async requestAlreadyOpen({ to, school }: Parameters<RegistrationMailer["requestAlreadyOpen"]>[0]) {
@@ -57,7 +57,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       null,
       "Se não foi você a pedir, ignore este email.",
     );
-    await this.mailer.send({ to, subject: `Já tem um pedido de cadastro · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-request-duplicate"] });
+    await this.mailer.send({ to, subject: `Já tem um pedido de cadastro · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-request-duplicate"] });
   }
 
   async newRequestForHr({ to, school, applicant, employeeType }: Parameters<RegistrationMailer["newRequestForHr"]>[0]) {
@@ -67,7 +67,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
     for (const r of to) {
       const text = [`Olá, ${this.first(r.name)}.`, "", `Há um novo pedido de cadastro de funcionário: ${who}.`, `Analise-o no portal: ${url}`].join("\n");
       const html = this.html(school, `Olá, ${this.first(r.name)}.`, [`Há um novo pedido de cadastro de funcionário: <strong>${escapeHtml(who)}</strong>.`], { label: "Ver pedidos de cadastro", url }, "Recebe este aviso porque analisa pedidos de cadastro no portal.");
-      await this.mailer.send({ to: r, subject: `Novo pedido de cadastro · ${applicant}`, html, text, tags: ["eduflow-portal", "hr-request-new"] });
+      await this.mailer.send({ to: r, subject: `Novo pedido de cadastro · ${applicant}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-request-new"] });
     }
   }
 
@@ -93,7 +93,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       { label: "Preencher o cadastro", url },
       "Não partilhe este link: é pessoal.",
     );
-    await this.mailer.send({ to, subject: `Pedido aprovado — preencha o seu cadastro · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-invite"] });
+    await this.mailer.send({ to, subject: `Pedido aprovado — preencha o seu cadastro · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-invite"] });
   }
 
   async rejected({ to, school, reason }: Parameters<RegistrationMailer["rejected"]>[0]) {
@@ -105,7 +105,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       null,
       "EduFlow · portal do colégio",
     );
-    await this.mailer.send({ to, subject: `Pedido de cadastro · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-request-rejected"] });
+    await this.mailer.send({ to, subject: `Pedido de cadastro · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-request-rejected"] });
   }
 
   // ================================================================ cadastro (EmployeeMailer)
@@ -116,14 +116,14 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
     for (const r of to) {
       const text = [`Olá, ${this.first(r.name)}.`, "", `${employee} ${what}. Está à espera de análise.`, `Ver no portal: ${url}`].join("\n");
       const html = this.html(school, `Olá, ${this.first(r.name)}.`, [`<strong>${escapeHtml(employee)}</strong> ${what}. Está à espera de análise.`], { label: "Analisar o cadastro", url }, "Recebe este aviso porque aprova cadastros de funcionários no portal.");
-      await this.mailer.send({ to: r, subject: `Cadastro por analisar · ${employee}`, html, text, tags: ["eduflow-portal", "hr-employee-submitted"] });
+      await this.mailer.send({ to: r, subject: `Cadastro por analisar · ${employee}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-employee-submitted"] });
     }
   }
 
   async submittedConfirmation({ to, school }: Parameters<EmployeeMailer["submittedConfirmation"]>[0]) {
     const text = [`Olá, ${this.first(to.name)}.`, "", `Recebemos o seu cadastro no ${school.name}. Os Recursos Humanos vão analisá-lo e recebe um email com a decisão.`].join("\n");
     const html = this.html(school, `Olá, ${this.first(to.name)}.`, [`Recebemos o seu cadastro no <strong>${escapeHtml(school.name)}</strong>.`, "Os Recursos Humanos vão analisá-lo e recebe um email com a decisão."], null, "EduFlow · portal do colégio");
-    await this.mailer.send({ to, subject: `Cadastro recebido · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-employee-received"] });
+    await this.mailer.send({ to, subject: `Cadastro recebido · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-employee-received"] });
   }
 
   async approved({ to, school, number }: Parameters<EmployeeMailer["approved"]>[0]) {
@@ -135,7 +135,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       null,
       "EduFlow · portal do colégio",
     );
-    await this.mailer.send({ to, subject: `Cadastro aprovado · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-employee-approved"] });
+    await this.mailer.send({ to, subject: `Cadastro aprovado · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-employee-approved"] });
   }
 
   async employeeRejected({ to, school, reason }: Parameters<EmployeeMailer["rejected"]>[0]) {
@@ -147,7 +147,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       null,
       "EduFlow · portal do colégio",
     );
-    await this.mailer.send({ to, subject: `Cadastro · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-employee-rejected"] });
+    await this.mailer.send({ to, subject: `Cadastro · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-employee-rejected"] });
   }
 
   async correctionRequested({ to, school, note, token, expiresAt }: Parameters<EmployeeMailer["correctionRequested"]>[0]) {
@@ -173,7 +173,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
       { label: "Corrigir o cadastro", url },
       "Não partilhe este link: é pessoal.",
     );
-    await this.mailer.send({ to, subject: `Correções no cadastro · ${school.name}`, html, text, tags: ["eduflow-portal", "hr-employee-correction"] });
+    await this.mailer.send({ to, subject: `Correções no cadastro · ${school.name}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-employee-correction"] });
   }
 
   async inviteExpiredForHr({ to, school, applicant }: Parameters<EmployeeMailer["inviteExpiredForHr"]>[0]) {
@@ -181,7 +181,7 @@ ${paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.
     for (const r of to) {
       const text = [`Olá, ${this.first(r.name)}.`, "", `${applicant} tentou abrir o convite de cadastro, mas o link já expirou.`, `Pode reenviar o convite no portal: ${url}`].join("\n");
       const html = this.html(school, `Olá, ${this.first(r.name)}.`, [`<strong>${escapeHtml(applicant)}</strong> tentou abrir o convite de cadastro, mas o link já expirou.`], { label: "Reenviar o convite", url }, "Recebe este aviso porque aprova pedidos de cadastro no portal.");
-      await this.mailer.send({ to: r, subject: `Convite expirado · ${applicant}`, html, text, tags: ["eduflow-portal", "hr-invite-expired"] });
+      await this.mailer.send({ to: r, subject: `Convite expirado · ${applicant}`, html, text, tenant: school.slug, tags: ["eduflow-portal", "hr-invite-expired"] });
     }
   }
 }

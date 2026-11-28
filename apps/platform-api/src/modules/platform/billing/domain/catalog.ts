@@ -9,6 +9,8 @@ export interface Plan {
   description: string;
   monthlyPrice: number;
   maxStudents: number | null;
+  /** emails NÃO essenciais por mês incluídos (null = sem limite); os essenciais seguem sempre */
+  emailQuotaMonthly: number | null;
   features: string[];
   active: boolean;
   sortOrder: number;
@@ -28,6 +30,9 @@ export function validatePlan(input: PlanInput): Result<PlanInput, BillingError> 
   }
   if (input.maxStudents !== null && (!Number.isInteger(input.maxStudents) || input.maxStudents < 1)) {
     return fail(billingError("INVALID_PLAN", "O limite de alunos tem de ser um número positivo."));
+  }
+  if (input.emailQuotaMonthly !== null && (!Number.isInteger(input.emailQuotaMonthly) || input.emailQuotaMonthly < 0)) {
+    return fail(billingError("INVALID_PLAN", "O limite de emails por mês tem de ser 0 ou mais (vazio = sem limite)."));
   }
   return ok({
     ...input,

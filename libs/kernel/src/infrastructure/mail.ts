@@ -7,6 +7,17 @@ export interface MailMessage {
   html: string;
   text: string;
   tags?: string[];
+  /** o colégio (slug) em nome de quem se envia: conta para o limite de emails do plano (O3) */
+  tenant?: string;
+  /** true: se o limite do mês travar o envio, dá erro (quem chama regista "não enviado"); senão é silencioso */
+  reportBlocked?: boolean;
+}
+
+/** O envio não saiu: limite de emails do mês atingido e sem créditos (O3). */
+export class EmailBlockedError extends Error {
+  constructor() {
+    super("Não enviado: o colégio atingiu o limite de emails do mês e não tem créditos.");
+  }
 }
 
 export interface Mailer {

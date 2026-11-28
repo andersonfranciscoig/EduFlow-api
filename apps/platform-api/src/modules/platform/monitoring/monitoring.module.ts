@@ -5,6 +5,7 @@ import type { Env } from "../../../config/env";
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformDatabaseModule } from "../infrastructure/platform-database.module";
 import { PlatformPrismaService } from "../infrastructure/platform-prisma.service";
+import { EmailInsights } from "./application/EmailInsights";
 import { Observability } from "./application/Observability";
 import { TelemetryStoreService } from "./application/TelemetryStoreService";
 import { PlatformTelemetry } from "./infrastructure/platform-telemetry";
@@ -29,7 +30,8 @@ import { MonitoringController } from "./presentation/monitoring.controller";
       },
     },
     { provide: Observability, inject: [PlatformPrismaService, PlatformTelemetry], useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry) => new Observability(prisma, telemetry) },
+    { provide: EmailInsights, inject: [PlatformPrismaService, PlatformTelemetry], useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry) => new EmailInsights(prisma, telemetry) },
   ],
-  exports: [PlatformTelemetry],
+  exports: [PlatformTelemetry, EmailInsights],
 })
 export class MonitoringModule {}

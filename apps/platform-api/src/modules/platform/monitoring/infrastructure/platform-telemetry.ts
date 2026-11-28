@@ -7,6 +7,7 @@ import { openSealed, readKeyFile } from "../../../../../../../libs/kernel/src/in
 import { areaOf, TelemetryRecorder } from "../../../../../../../libs/kernel/src/infrastructure/telemetry";
 import type { Env } from "../../../../config/env";
 import { PlatformPrismaService } from "../../infrastructure/platform-prisma.service";
+import { platformMailHook } from "../../verification/infrastructure/platform-mail";
 
 /** de quanto em quanto tempo se relê o estado da BD de telemetria (o URL muda ao voltar a preparar) */
 const RECHECK_MS = Number(process.env.TELEMETRY_RECHECK_MS ?? 60_000);
@@ -32,6 +33,9 @@ export class PlatformTelemetry implements OnApplicationBootstrap, OnModuleDestro
     const file = config.get("TELEMETRY_PANEL_PRIVATE_KEY_FILE", { infer: true });
     this.privateKey = file && existsSync(file) ? readKeyFile(file) : null;
     this.recorder = new TelemetryRecorder("platform-api", () => this.client(), Number(process.env.TELEMETRY_FLUSH_MS ?? 60_000));
+    // os emails da própria plataforma (sem colégio; nunca limitados)
+    platformMailHook.onSend = (m, outcome) =>
+      this.recorder.recordEmail({ tenant: null, category: "ESSENTIAL", tag: m.tags?.find((t) => !t.startsWith("eduflow-")) ?? "outro", outcome });
   }
 
   get keyReady() {

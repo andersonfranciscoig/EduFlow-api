@@ -43,6 +43,8 @@ export const planSchema = z
     description: z.string().max(240).default(""),
     monthlyPrice: z.coerce.number().int(),
     maxStudents: z.coerce.number().int().nullable().default(null),
+    /** emails não essenciais por mês (null = sem limite) */
+    emailQuotaMonthly: z.coerce.number().int().nullable().default(null),
     features: z.array(z.string().max(80)).max(12).default([]),
     active: z.boolean().default(true),
     sortOrder: z.coerce.number().int().default(0),

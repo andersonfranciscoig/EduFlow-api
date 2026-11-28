@@ -4,7 +4,8 @@ import { ConfigService } from "@nestjs/config";
 import { BcryptPasswordHasher } from "../../../../../libs/kernel/src/infrastructure/BcryptPasswordHasher";
 import { readBackupKey } from "../../../../../libs/kernel/src/infrastructure/backup-crypto";
 import { readKeyFile } from "../../../../../libs/kernel/src/infrastructure/keys";
-import { BrevoMailer, ConsoleMailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import type { Mailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import { SCHOOL_MAILER } from "../../mail/mail.module";
 import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infrastructure/system";
 import type { Env } from "../../config/env";
 import { IdentityModule } from "../identity/identity.module";
@@ -43,11 +44,8 @@ const HR_MAILER = Symbol("HrMailer");
     { provide: HrSettings, useFactory: () => new HrSettings(uuidGenerator, systemClock) },
     {
       provide: HR_MAILER,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer) => {
         return new EmailRegistrationMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true }));
       },
     },

@@ -5,9 +5,9 @@ crescimento, emails e quotas, segurança e alertas. Feito em quatro fases, cada 
 
 | Fase | Conteúdo | Estado |
 | --- | --- | --- |
-| **O1** | BD de telemetria registada no painel; pedidos, sucesso, erros e tempos; estado das APIs; colégios que requerem atenção; detalhe por colégio e por utilizador | este PR |
-| O2 | Utilizadores e crescimento: ativos, contas que não usam, crescimento da plataforma, retratos por colégio | a seguir |
-| O3 | Emails: por dia/mês/ano e por colégio, limite por plano, avisos a 80 % e 100 % ao dono, créditos, só os essenciais acima do limite | a seguir |
+| **O1** | BD de telemetria registada no painel; pedidos, sucesso, erros e tempos; estado das APIs; colégios que requerem atenção; detalhe por colégio e por utilizador | feito (#70, #71) |
+| **O2** | Utilizadores e crescimento: ativos, contas que não usam, crescimento da plataforma, retratos por colégio | feito (#72) |
+| **O3** | Emails: por dia/mês/ano e por colégio, limite por plano, avisos a 80 % e 100 % ao dono, créditos, só os essenciais acima do limite | ver abaixo |
 | O4 | Segurança e alertas: falhas de autenticação, 429, picos por IP, picos de 5xx; alertas no painel e por email | a seguir |
 
 ## O1 · BD de telemetria
@@ -94,6 +94,51 @@ automaticamente a ninguém além do ADMIN.
   provisioner `TELEMETRY_PANEL_PUBLIC_KEY_FILE=/etc/secrets/telemetry-panel.pub`.
   Depois, criar a BD no Neon e registar o URL do dono no painel.
 - Opcionais: `TELEMETRY_FLUSH_MS` (60 000) e `TELEMETRY_RECHECK_MS` (60 000).
+
+## O2 · Utilizadores e crescimento
+
+- **Retrato diário** de cada colégio (`school_snapshots`, telemetria v2), feito pelo school-api: contas da equipa e das famílias (ativas, por ativar, nunca entraram, vistas a 7/30 dias), alunos e funcionários. Só números.
+- **Ativos reais** (1/7/30 dias) a partir de `user_buckets` (uso da API, não o último login).
+- Painel → Monitorização → **Utilizadores e crescimento**: indicadores, ativos por dia, estado das contas, crescimento das contas, colégios por mês, alunos face ao limite do plano e notas por colégio.
+
+## O3 · Emails, limite por plano e créditos
+
+**Essenciais vs. os restantes.** Seguem sempre e não contam: códigos de ativação/entrada, recuperação de
+senha, convites, acesso do suporte e os avisos do próprio limite. Tudo o resto (avisos, notificações,
+RH, inscrições…) conta para o **limite mensal do plano** (`plans.email_quota_monthly`, null = sem limite).
+
+**Como decide o school-api** (`EmailMeter`, que envolve o mailer de todos os módulos):
+1. dentro do limite do mês (dia 1 em Luanda) → envia;
+2. acima do limite → envia enquanto houver **créditos comprados** (não expiram) e gasta um;
+3. sem créditos → **não envia** (a notificação no portal continua; no histórico de envios fica "Não enviado: limite atingido").
+4. aos **80 %** e aos **100 %** avisa o responsável do colégio por email (uma vez por mês cada), com o link para comprar créditos.
+
+A contagem fica na BD do colégio (`email_usage`); o limite e os créditos pagos vêm da plataforma (o
+diretório lê só `plans(id, email_quota_monthly)`, `subscription_orders(school_id, plan_id, status, created_at)`
+e `email_credit_orders(school_id, emails, status)`). Cada envio conta na telemetria (`email_buckets`, v3:
+hora, serviço, colégio, tipo, etiqueta, resultado, créditos — nunca o destinatário); os emails do
+platform-api também, sem colégio.
+
+**Comprar créditos** (igual aos pagamentos da subscrição):
+1. Faturação → **Créditos de email**: a equipa cria os pacotes (emails, preço).
+2. Área do colégio (site EduFlow, `/colegio`): o responsável vê o uso do mês, escolhe um pacote, transfere ou deposita e envia o comprovativo.
+3. A equipa valida no mesmo passo da Faturação (≤ 48 h): confirmar → créditos disponíveis (o school-api vê-os em ≤ 1 min); recusar com motivo → o colégio envia outro.
+
+**Onde se vê:**
+- Painel → Monitorização → **Emails**: hoje/mês/ano, por dia e por mês, por tipo, por colégio (limite, créditos, não enviados) e créditos vendidos.
+- Portal → Definições → **Emails** (direção): o mês, os créditos, os não enviados, o histórico e o botão para comprar.
+
+| Método | Caminho | Quem |
+| --- | --- | --- |
+| GET | platform-api `v1/platform/monitoring/emails` | `monitoring.view` |
+| GET/POST/PUT/DELETE | platform-api `v1/platform/email-credits/packages[/:id]` | `billing.view` / `billing.manage` |
+| GET | platform-api `v1/platform/email-credits/orders?status=` | `billing.view` |
+| POST | platform-api `v1/platform/email-credits/orders/:id/confirm` · `/reject` | `billing.manage` |
+| GET | platform-api `v1/platform/email-credits/orders/:id/proof` | `billing.view` |
+| GET · POST · DELETE · POST | platform-api `v1/schools/me/email-credits`, `/orders`, `/orders/:id`, `/orders/:id/proof` | responsável do colégio |
+| GET | school-api `v1/emails/usage` | direção |
+
+Configuração: `EDUFLOW_SITE_URL` no school-api (link "comprar créditos" nos avisos; por omissão `http://localhost:3001`). Opcional: `EMAIL_ALLOWANCE_TTL_MS` (60 000).
 
 ### Fora do âmbito da aplicação
 
