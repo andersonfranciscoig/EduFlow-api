@@ -22,6 +22,8 @@ export const envSchema = z.object({
   MFA_ENCRYPTION_KEY_FILE: z.string().min(1),
   /** Chave PÚBLICA do provisioner: sela os URLs dos servidores de BD (a plataforma não os consegue abrir). */
   SERVER_CREDENTIALS_PUBLIC_KEY_FILE: z.string().min(1),
+  /** Chave PRIVADA telemetry-panel: abre o URL de leitura da BD de telemetria (selado pelo provisioner). Sem ela, a monitorização fica por configurar. */
+  TELEMETRY_PANEL_PRIVATE_KEY_FILE: z.string().min(1).optional(),
   /**
    * Chave PÚBLICA das credenciais dos colégios: sela o token do UploadThing de cada colégio
    * para o school-api (a plataforma sela, mas não consegue abrir). Sem ela não se configura armazenamento.

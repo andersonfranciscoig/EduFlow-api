@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { PrismaClient as PlatformClient, type Prisma } from ".prisma/platform-client";
 import { parsePostgresUrl, type PostgresUrl } from "../../../libs/kernel/src/domain/postgres-url";
 import { readBackupKey } from "../../../libs/kernel/src/infrastructure/backup-crypto";
@@ -11,6 +11,7 @@ import { claimRestore, failInterruptedRestores, runRestore } from "./restores";
 import { type CheckResult, runCheck, type ServerKind } from "./health-check";
 import { friendlyError } from "./pg-target";
 import { type Job, provisionOnDedicatedDatabase, provisionOnSharedServer, type ProvisionContext } from "./provision";
+import { type TelemetryContext, telemetryRetention, telemetryTick } from "./telemetry";
 
 /**
  * PROVISIONER — o único serviço que conhece os URLs dos servidores de BD.
@@ -28,6 +29,13 @@ const platform = new PlatformClient({ datasources: { db: { url: env.PROVISIONER_
 
 const log = (msg: string) => console.log(`[provisioner] ${new Date().toISOString()} ${msg}`);
 const ctx: ProvisionContext = { platform, tenantPublicKey, log };
+const telemetry: TelemetryContext = {
+  platform,
+  serverPrivateKey,
+  tenantPublicKey,
+  panelPublicKey: env.TELEMETRY_PANEL_PUBLIC_KEY_FILE && existsSync(env.TELEMETRY_PANEL_PUBLIC_KEY_FILE) ? readKeyFile(env.TELEMETRY_PANEL_PUBLIC_KEY_FILE) : null,
+  log,
+};
 
 // ======================================================================= servidores
 
@@ -243,6 +251,7 @@ function periodicMaintenance() {
     await scheduleAutomaticBackups(maintenance);
     await applyRetention(maintenance);
     await failInterruptedRestores(maintenance);
+    await telemetryRetention(telemetry).catch((error) => log(`✗ retenção da telemetria: ${describe(error)}`));
   })()
     .catch((error) => log(`✗ manutenção: ${describe(error)}`))
     .finally(() => {
@@ -295,6 +304,13 @@ async function loop() {
       periodicChecks();
     } catch (error) {
       log(`✗ testes de ligação: ${describe(error)}`);
+    }
+
+    try {
+      // telemetria: pedido do painel ou esquema novo (uma consulta leve a cada volta)
+      await telemetryTick(telemetry);
+    } catch (error) {
+      log(`✗ telemetria: ${describe(error)}`);
     }
 
     try {

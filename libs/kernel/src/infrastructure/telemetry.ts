@@ -1,0 +1,184 @@
+import { hostname } from "node:os";
+import { LATENCY_BOUNDS } from "./telemetry-schema";
+
+/**
+ * TELEMETRIA — cada instância agrega em memória (por minuto, colégio, área e classe de estado; e por
+ * utilizador e hora) e escreve de minuto a minuto na BD de telemetria, SÓ com inserções. Sem BD
+ * configurada (ou em baixo), descarta sem nunca atrasar nem partir um pedido.
+ */
+export interface TelemetryExecutor {
+  $executeRawUnsafe(sql: string, ...values: unknown[]): Promise<unknown>;
+}
+export interface RequestSample {
+  tenant: string | null;
+  area: string;
+  status: number;
+  ms: number;
+  user?: { kind: "STAFF" | "FAMILY"; id: string; name: string | null; role: string | null } | null;
+}
+
+interface Bucket {
+  count: number;
+  sumMs: number;
+  maxMs: number;
+  h: number[];
+}
+interface UserBucket {
+  name: string | null;
+  role: string | null;
+  count: number;
+  clientErrors: number;
+  serverErrors: number;
+  lastAt: Date;
+}
+
+const floorTo = (d: Date, ms: number) => new Date(Math.floor(d.getTime() / ms) * ms);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** limite de chaves em memória: se a BD estiver em baixo muito tempo, a memória não cresce sem fim */
+const MAX_KEYS = 20_000;
+
+/** A área de um pedido, a partir do caminho: /api/v1/documents/requests/… → documents; /api/v1/family/messages/… → family/messages. */
+export function areaOf(path: string): string {
+  const parts = path.split("?")[0].split("/").filter(Boolean);
+  const i = parts[0] === "api" ? 1 : 0;
+  const v = parts[i] && /^v\d+$/.test(parts[i]) ? i + 1 : i;
+  const a = parts[v] ?? "root";
+  const b = parts[v + 1];
+  const two = (a === "family" || a === "platform" || a === "public") && b && !UUID.test(b) && !/^\d+$/.test(b);
+  return (two ? `${a}/${b}` : a).replace(/[^a-z0-9/_-]/gi, "").slice(0, 60) || "root";
+}
+
+export class TelemetryRecorder {
+  readonly instance = `${hostname()}-${process.pid}`;
+  private readonly startedAt = new Date();
+  private requests = new Map<string, Bucket>();
+  private users = new Map<string, UserBucket>();
+  private timer: NodeJS.Timeout | null = null;
+  private flushing = false;
+  private lastWriteAt: Date | null = null;
+  private lastError: string | null = null;
+
+  constructor(
+    private readonly service: string,
+    /** a ligação à BD de telemetria (null = ainda não configurada: os dados não se guardam) */
+    private readonly executor: () => Promise<TelemetryExecutor | null>,
+    private readonly every = 60_000,
+    private readonly version: string | null = process.env.npm_package_version ?? null,
+  ) {}
+
+  start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.flush(), this.every);
+    this.timer.unref();
+  }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+  status() {
+    return { instance: this.instance, lastWriteAt: this.lastWriteAt, lastError: this.lastError, pending: this.requests.size };
+  }
+
+  record(s: RequestSample, at = new Date()) {
+    if (this.requests.size > MAX_KEYS) return;
+    const cls = Math.min(5, Math.max(1, Math.floor(s.status / 100)));
+    const minute = floorTo(at, 60_000).toISOString();
+    const key = `${minute}|${s.tenant ?? ""}|${s.area}|${cls}`;
+    const b = this.requests.get(key) ?? { count: 0, sumMs: 0, maxMs: 0, h: [0, 0, 0, 0, 0, 0] };
+    const ms = Math.max(0, Math.round(s.ms));
+    b.count++;
+    b.sumMs += ms;
+    b.maxMs = Math.max(b.maxMs, ms);
+    const slot = LATENCY_BOUNDS.findIndex((x) => ms <= x);
+    b.h[slot === -1 ? LATENCY_BOUNDS.length : slot]++;
+    this.requests.set(key, b);
+    if (s.user && s.tenant && UUID.test(s.user.id)) {
+      const hour = floorTo(at, 3_600_000).toISOString();
+      const uk = `${hour}|${s.tenant}|${s.user.kind}|${s.user.id}`;
+      const u = this.users.get(uk) ?? { name: s.user.name, role: s.user.role, count: 0, clientErrors: 0, serverErrors: 0, lastAt: at };
+      u.count++;
+      if (cls === 4) u.clientErrors++;
+      if (cls === 5) u.serverErrors++;
+      u.lastAt = at;
+      this.users.set(uk, u);
+    }
+  }
+
+  /** Escreve o que está em memória (e um sinal de vida). Se falhar, os dados voltam à memória. */
+  async flush() {
+    if (this.flushing) return;
+    this.flushing = true;
+    const requests = this.requests;
+    const users = this.users;
+    this.requests = new Map();
+    this.users = new Map();
+    try {
+      const db = await this.executor();
+      if (!db) return;
+      if (requests.size) {
+        const rows = [...requests.entries()].map(([k, b]) => ({ k: k.split("|"), b }));
+        await db.$executeRawUnsafe(
+          `INSERT INTO request_buckets (minute, service, instance, tenant, area, status_class, count, sum_ms, max_ms, h100, h250, h500, h1000, h2500, hinf)
+           SELECT m::timestamptz, $1, $2, nullif(t, ''), a, c, n, s, x, h1, h2, h3, h4, h5, h6
+             FROM unnest($3::text[], $4::text[], $5::text[], $6::smallint[], $7::int[], $8::bigint[], $9::int[], $10::int[], $11::int[], $12::int[], $13::int[], $14::int[], $15::int[])
+                  AS r(m, t, a, c, n, s, x, h1, h2, h3, h4, h5, h6)`,
+          this.service,
+          this.instance,
+          rows.map((r) => r.k[0]),
+          rows.map((r) => r.k[1]),
+          rows.map((r) => r.k[2]),
+          rows.map((r) => Number(r.k[3])),
+          rows.map((r) => r.b.count),
+          rows.map((r) => r.b.sumMs),
+          rows.map((r) => r.b.maxMs),
+          ...[0, 1, 2, 3, 4, 5].map((i) => rows.map((r) => r.b.h[i])),
+        );
+      }
+      if (users.size) {
+        const rows = [...users.entries()].map(([k, u]) => ({ k: k.split("|"), u }));
+        await db.$executeRawUnsafe(
+          `INSERT INTO user_buckets (hour, tenant, user_kind, user_id, user_name, user_role, count, client_errors, server_errors, last_at)
+           SELECT h::timestamptz, t, k, i::uuid, n, r, c, ce, se, l::timestamptz
+             FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[], $9::int[], $10::text[]) AS x(h, t, k, i, n, r, c, ce, se, l)`,
+          rows.map((r) => r.k[0]),
+          rows.map((r) => r.k[1]),
+          rows.map((r) => r.k[2]),
+          rows.map((r) => r.k[3]),
+          rows.map((r) => r.u.name),
+          rows.map((r) => r.u.role),
+          rows.map((r) => r.u.count),
+          rows.map((r) => r.u.clientErrors),
+          rows.map((r) => r.u.serverErrors),
+          rows.map((r) => r.u.lastAt.toISOString()),
+        );
+      }
+      await db.$executeRawUnsafe(
+        `INSERT INTO heartbeats (at, service, instance, version, started_at, rss_mb) VALUES (now(), $1, $2, $3, $4::timestamptz, $5)`,
+        this.service,
+        this.instance,
+        this.version,
+        this.startedAt.toISOString(),
+        Math.round(process.memoryUsage().rss / 1024 / 1024),
+      );
+      this.lastWriteAt = new Date();
+      this.lastError = null;
+    } catch (e) {
+      this.lastError = String((e as Error).message ?? e).slice(0, 300);
+      // devolve à memória (somando ao que chegou entretanto), até ao limite
+      for (const [k, b] of requests) {
+        if (this.requests.size > MAX_KEYS) break;
+        const cur = this.requests.get(k);
+        if (!cur) this.requests.set(k, b);
+        else {
+          cur.count += b.count;
+          cur.sumMs += b.sumMs;
+          cur.maxMs = Math.max(cur.maxMs, b.maxMs);
+          cur.h = cur.h.map((v, i) => v + b.h[i]);
+        }
+      }
+      for (const [k, u] of users) if (!this.users.has(k) && this.users.size < MAX_KEYS) this.users.set(k, u);
+    } finally {
+      this.flushing = false;
+    }
+  }
+}

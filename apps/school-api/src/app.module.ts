@@ -16,6 +16,7 @@ import { HrModule } from "./modules/hr/hr.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PedagogyModule } from "./modules/pedagogy/pedagogy.module";
+import { SchoolTelemetryModule } from "./telemetry/school-telemetry";
 import { TenancyModule } from "./tenancy/tenancy.module";
 
 @ApiTags("Sistema")
@@ -45,6 +46,7 @@ class HealthController {
     }),
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
     TenancyModule,
+    SchoolTelemetryModule,
     IdentityModule,
     PedagogyModule,
     FinanceModule,

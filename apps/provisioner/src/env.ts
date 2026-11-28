@@ -15,6 +15,8 @@ const schema = z.object({
   TENANT_DB_PORT: z.coerce.number().int().positive().default(5432),
   TENANT_CREDENTIALS_PUBLIC_KEY_FILE: z.string().min(1),
   SERVER_CREDENTIALS_PRIVATE_KEY_FILE: z.string().min(1),
+  /** Pública da chave telemetry-panel: sela o URL de leitura do painel (privada só no platform-api). */
+  TELEMETRY_PANEL_PUBLIC_KEY_FILE: z.string().min(1).optional(),
   POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(3000),
   MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
   /** Vigilância periódica de todos os servidores ativos. */
