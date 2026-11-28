@@ -53,8 +53,9 @@ export class TelemetryStoreService {
   /** O que o painel mostra: o estado guardado e, se estiver pronta, a BD ao vivo. */
   async view(withLive = true) {
     const [s] = await this.db.$queryRaw<
-      { status: string; host: string | null; database: string | null; schema_version: number; last_error: string | null; configured_by_name: string | null; requested_at: Date | null; ready_at: Date | null }[]
-    >`SELECT status, host, database, schema_version, last_error, configured_by_name, requested_at, ready_at FROM telemetry_store WHERE id = 1`;
+      { status: string; host: string | null; database: string | null; schema_version: number; last_error: string | null; configured_by_name: string | null; requested_at: Date | null; ready_at: Date | null; waiting_s: number }[]
+    >`SELECT status, host, database, schema_version, last_error, configured_by_name, requested_at, ready_at,
+             extract(epoch FROM now() - updated_at)::int AS waiting_s FROM telemetry_store WHERE id = 1`;
     const store = {
       configured: !!s && s.status !== "NONE",
       status: s?.status ?? "NONE",
@@ -66,6 +67,8 @@ export class TelemetryStoreService {
       configuredBy: s?.configured_by_name ?? null,
       requestedAt: s?.requested_at?.toISOString() ?? null,
       readyAt: s?.ready_at?.toISOString() ?? null,
+      /** segundos no estado atual, só enquanto o provisioner não responde (PENDING/PROVISIONING) */
+      waitingSeconds: s && (s.status === "PENDING" || s.status === "PROVISIONING") ? Math.max(0, s.waiting_s) : null,
       keyReady: this.telemetry.keyReady,
       retention: RETENTION,
     };

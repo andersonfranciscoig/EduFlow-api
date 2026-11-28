@@ -36,17 +36,28 @@ async function ownerUrl(ctx: TelemetryContext): Promise<PostgresUrl | null> {
   return parsed.value;
 }
 
-/** Pedido do painel (PENDING) ou esquema desatualizado → prepara a BD de telemetria. */
+/** Uma preparação demora segundos; PROVISIONING há mais do que isto = o provisioner foi reiniciado a meio. */
+const STALE_PROVISIONING_MS = 3 * 60_000;
+
+/**
+ * Pedido do painel (PENDING), esquema desatualizado ou preparação interrompida → prepara a BD de telemetria.
+ * Preparar de novo é seguro: utilizadores, esquema e permissões são idempotentes; as senhas são novas.
+ */
 export async function telemetryTick(ctx: TelemetryContext) {
-  const [row] = await ctx.platform.$queryRaw<{ status: string; schema_version: number }[]>`SELECT status, schema_version FROM telemetry_store WHERE id = 1`;
+  const [row] = await ctx.platform.$queryRaw<{ status: string; schema_version: number; updated_at: Date }[]>`SELECT status, schema_version, updated_at FROM telemetry_store WHERE id = 1`;
   if (!row) return;
-  const due = row.status === "PENDING" || (row.status === "READY" && row.schema_version < TELEMETRY_SCHEMA_VERSION);
+  const interrupted = row.status === "PROVISIONING" && Date.now() - row.updated_at.getTime() > STALE_PROVISIONING_MS;
+  if (interrupted) ctx.log("telemetria: a preparação anterior foi interrompida — a recomeçar");
+  const due = row.status === "PENDING" || interrupted || (row.status === "READY" && row.schema_version < TELEMETRY_SCHEMA_VERSION);
   if (!due) return;
   if (!ctx.panelPublicKey) {
     await ctx.platform.$executeRaw`UPDATE telemetry_store SET status = 'FAILED', last_error = 'Falta a chave pública do painel (TELEMETRY_PANEL_PUBLIC_KEY_FILE) no provisioner.', updated_at = now() WHERE id = 1`;
     return;
   }
-  const claimed = await ctx.platform.$executeRaw`UPDATE telemetry_store SET status = 'PROVISIONING', updated_at = now() WHERE id = 1 AND status = ${row.status}`;
+  // uma preparação interrompida só se reclama se continuar parada (o tempo conta-se no Postgres)
+  const claimed = interrupted
+    ? await ctx.platform.$executeRaw`UPDATE telemetry_store SET status = 'PROVISIONING', updated_at = now() WHERE id = 1 AND status = 'PROVISIONING' AND updated_at < now() - interval '3 minutes'` // = STALE_PROVISIONING_MS
+    : await ctx.platform.$executeRaw`UPDATE telemetry_store SET status = 'PROVISIONING', updated_at = now() WHERE id = 1 AND status = ${row.status}`;
   if (!claimed) return;
   try {
     const owner = await ownerUrl(ctx);
