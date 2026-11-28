@@ -38,6 +38,7 @@ ec school-jwt
 ec support-ticket
 rsa tenant-credentials
 rsa server-credentials
+rsa telemetry-panel
 aes mfa
 aes school-mfa
 aes backup
@@ -49,6 +50,9 @@ copy platform-api staff-jwt.key staff-jwt.pub customer-jwt.key customer-jwt.pub 
 copy school-api school-jwt.key school-jwt.pub school-mfa.key tenant-credentials.key support-ticket.pub
 copy provisioner tenant-credentials.pub server-credentials.key backup.key
 copy platform-api tenant-credentials.pub
+# telemetria: o provisioner sela o URL de leitura com a pública; só o platform-api (painel) o abre
+copy platform-api telemetry-panel.key
+copy provisioner telemetry-panel.pub
 chmod -R go-rwx "$OUT"
 
 cat <<'EOF'
@@ -58,6 +62,10 @@ Pronto. Falta juntar à mão (não são gerados aqui):
   secrets-prod/school-api/email-api.key              (a mesma)
   secrets-prod/platform-api/uploadthing-public.token token do UploadThing (logótipos)
   secrets-prod/provisioner/uploadthing.token         token do UploadThing (cópias — plano pago, ficheiros privados)
+
+Telemetria (Monitorização): no Render, platform-api TELEMETRY_PANEL_PRIVATE_KEY_FILE=/etc/secrets/telemetry-panel.key
+e provisioner TELEMETRY_PANEL_PUBLIC_KEY_FILE=/etc/secrets/telemetry-panel.pub. O URL da BD de
+telemetria regista-se depois no painel (Monitorização → Base de telemetria).
 
 IMPORTANTE: guarde secrets-prod/_all/backup.key e secrets-prod/_all/files.key FORA
 deste computador (gestor de senhas). Sem elas, as cópias de segurança e os

@@ -1,0 +1,35 @@
+import { Module } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { readKeyFile, sealSecret } from "../../../../../../libs/kernel/src/infrastructure/keys";
+import type { Env } from "../../../config/env";
+import { IdentityModule } from "../identity/identity.module";
+import { PlatformDatabaseModule } from "../infrastructure/platform-database.module";
+import { PlatformPrismaService } from "../infrastructure/platform-prisma.service";
+import { Observability } from "./application/Observability";
+import { TelemetryStoreService } from "./application/TelemetryStoreService";
+import { PlatformTelemetry } from "./infrastructure/platform-telemetry";
+import { MonitoringController } from "./presentation/monitoring.controller";
+
+/**
+ * Contexto "Monitorização": a BD de telemetria (registada no painel; preparada pelo provisioner), a saúde
+ * e o tráfego da plataforma e de cada colégio. Só agregados; nunca dados dos colégios.
+ */
+@Module({
+  imports: [PlatformDatabaseModule, IdentityModule],
+  controllers: [MonitoringController],
+  providers: [
+    PlatformTelemetry,
+    {
+      provide: TelemetryStoreService,
+      inject: [PlatformPrismaService, PlatformTelemetry, ConfigService],
+      useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry, config: ConfigService<Env, true>) => {
+        // a mesma chave pública dos servidores de BD: só o provisioner abre o URL do dono
+        const publicKey = readKeyFile(config.get("SERVER_CREDENTIALS_PUBLIC_KEY_FILE", { infer: true }));
+        return new TelemetryStoreService(prisma, telemetry, (url) => sealSecret(publicKey, url));
+      },
+    },
+    { provide: Observability, inject: [PlatformPrismaService, PlatformTelemetry], useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry) => new Observability(prisma, telemetry) },
+  ],
+  exports: [PlatformTelemetry],
+})
+export class MonitoringModule {}

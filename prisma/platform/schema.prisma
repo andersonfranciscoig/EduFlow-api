@@ -461,6 +461,37 @@ model DatabaseServerSecret {
   @@map("database_server_secrets")
 }
 
+/// A BD de telemetria (uma linha): estado, esquema aplicado e os URLs SELADOS de cada serviço.
+model TelemetryStore {
+  id               Int       @id @default(1) @db.SmallInt
+  /// NONE | PENDING | PROVISIONING | READY | FAILED
+  status           String    @default("NONE")
+  host             String?
+  database         String?
+  schemaVersion    Int       @default(0) @map("schema_version")
+  /// utilizador que só INSERE (school-api): selado com a chave das credenciais dos colégios
+  ingestUrlSealed  String?   @map("ingest_url_sealed")
+  /// utilizador do painel (lê e insere as métricas do platform-api): selado com a chave telemetry-panel
+  panelUrlSealed   String?   @map("panel_url_sealed")
+  lastError        String?   @map("last_error")
+  configuredById   String?   @map("configured_by_id") @db.Uuid
+  configuredByName String?   @map("configured_by_name")
+  requestedAt      DateTime? @map("requested_at")
+  readyAt          DateTime? @map("ready_at")
+  updatedAt        DateTime  @default(now()) @map("updated_at")
+
+  @@map("telemetry_store")
+}
+
+/// O URL do DONO da BD de telemetria, selado para o provisioner (a plataforma escreve, não lê).
+model TelemetryStoreSecret {
+  id                 Int      @id @default(1) @db.SmallInt
+  ownerUrlCiphertext String   @map("owner_url_ciphertext")
+  updatedAt          DateTime @default(now()) @map("updated_at")
+
+  @@map("telemetry_store_secret")
+}
+
 /// Testes de ligação: pedidos pela equipa (fila) ou periódicos (provisioner).
 model DatabaseServerCheck {
   id            String              @id @db.Uuid

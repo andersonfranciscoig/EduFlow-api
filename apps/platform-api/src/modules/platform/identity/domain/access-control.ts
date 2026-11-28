@@ -34,6 +34,13 @@ export const PERMISSION_CATALOG = [
     label: "Acesso de suporte aos colégios",
     description: "Entrar no portal dos colégios que o autorizaram — só leitura, salvo pedido de edição. Tudo fica registado e o colégio é avisado.",
   },
+  { key: "monitoring.view", group: "Monitorização", label: "Ver a monitorização", description: "Saúde das APIs, pedidos e erros por colégio, tempos de resposta, utilizadores, emails e alertas de segurança." },
+  {
+    key: "monitoring.manage",
+    group: "Monitorização",
+    label: "Gerir a monitorização",
+    description: "Registar a base de dados de telemetria (2FA recente), limites e alertas.",
+  },
   { key: "settings.manage", group: "Definições", label: "Gerir definições", description: "Alterar as definições gerais da plataforma." },
 ] as const;
 

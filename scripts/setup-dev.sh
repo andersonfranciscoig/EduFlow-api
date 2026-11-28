@@ -36,6 +36,11 @@ if [ ! -f secrets/server-credentials.key ] || [ "$FORCE" = "--force" ]; then
   openssl pkey -in secrets/server-credentials.key -pubout -out secrets/server-credentials.pub
   echo "✓ chave server-credentials (RSA 3072) — URLs dos servidores de BD; privada só no provisioner"
 fi
+if [ ! -f secrets/telemetry-panel.key ] || [ "$FORCE" = "--force" ]; then
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/telemetry-panel.key 2>/dev/null
+  openssl pkey -in secrets/telemetry-panel.key -pubout -out secrets/telemetry-panel.pub
+  echo "✓ chave telemetry-panel (RSA 3072) — URL de leitura da telemetria; privada só no platform-api"
+fi
 if [ ! -f secrets/mfa.key ] || [ "$FORCE" = "--force" ]; then
   openssl rand -base64 32 > secrets/mfa.key
   echo "✓ chave mfa (AES-256) — cifra os segredos da 2FA; só platform-api"
@@ -129,6 +134,8 @@ CUSTOMER_JWT_PUBLIC_KEY_FILE=secrets/customer-jwt.pub
 MFA_ENCRYPTION_KEY_FILE=secrets/mfa.key
 SERVER_CREDENTIALS_PUBLIC_KEY_FILE=secrets/server-credentials.pub
 TENANT_CREDENTIALS_PUBLIC_KEY_FILE=secrets/tenant-credentials.pub
+# telemetria (registada no painel): abre o URL de leitura selado pelo provisioner
+TELEMETRY_PANEL_PRIVATE_KEY_FILE=secrets/telemetry-panel.key
 JWT_EXPIRES_IN_SECONDS=28800
 DEFAULT_PHONE_COUNTRY_CODE="244"
 STORAGE_DIR=./storage/platform
@@ -179,6 +186,7 @@ TENANT_DB_HOST=$DB_HOST
 TENANT_DB_PORT=$DB_PORT
 TENANT_CREDENTIALS_PUBLIC_KEY_FILE=secrets/tenant-credentials.pub
 SERVER_CREDENTIALS_PRIVATE_KEY_FILE=secrets/server-credentials.key
+TELEMETRY_PANEL_PUBLIC_KEY_FILE=secrets/telemetry-panel.pub
 POLL_INTERVAL_MS=3000
 HEALTH_CHECK_INTERVAL_MS=300000
 # Só desenvolvimento: colégios sem servidor atribuído usam o cluster local
@@ -210,6 +218,14 @@ docker exec -i eduflow-platform-db psql -v ON_ERROR_STOP=1 -q -U eduflow -d eduf
   -f - < infra/db/roles.sql
 echo "✓ utilizadores PostgreSQL de privilégios mínimos"
 
+# BD de telemetria local (dono = eduflow_tenant_admin, que pode criar utilizadores): o URL regista-se no
+# painel da equipa (Monitorização → Telemetria) — cat secrets/dev-telemetry.url
+docker exec eduflow-platform-db psql -q -U eduflow -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'eduflow_telemetry'" | grep -q 1 \
+  || docker exec eduflow-platform-db psql -q -U eduflow -d postgres -c "CREATE DATABASE eduflow_telemetry OWNER eduflow_tenant_admin" >/dev/null
+docker exec eduflow-platform-db psql -q -U eduflow -d postgres -c "REVOKE ALL ON DATABASE eduflow_telemetry FROM PUBLIC" >/dev/null
+echo "postgresql://eduflow_tenant_admin:$TENANT_ADMIN_PW@$DB_HOST:$DB_PORT/eduflow_telemetry?sslmode=disable" > secrets/dev-telemetry.url
+chmod 600 secrets/dev-telemetry.url
+
 pnpm exec prisma migrate deploy --schema prisma/platform/schema.prisma | grep -E "applied|No pending|Applying" || true
 bash scripts/db-grants.sh
 pnpm exec prisma generate --schema prisma/platform/schema.prisma >/dev/null
@@ -218,3 +234,4 @@ echo "✓ clientes Prisma gerados"
 echo
 echo "Pronto. Arranque tudo com: pnpm dev"
 echo "Servidor de BD local para registar no painel: cat secrets/dev-tenant-server.url"
+echo "BD de telemetria local para registar no painel: cat secrets/dev-telemetry.url"
