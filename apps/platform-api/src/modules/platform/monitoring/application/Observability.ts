@@ -175,4 +175,130 @@ export class Observability {
       })),
     };
   }
+
+  /**
+   * O2 · UTILIZADORES E CRESCIMENTO. Duas fontes: o retrato diário de cada colégio (contas, ativação,
+   * quem nunca entrou, alunos) e o uso real da API (utilizadores distintos por dia/7/30 dias). A BD da
+   * plataforma dá os colégios, o plano (limite de alunos) e os registos por mês.
+   */
+  async users() {
+    const tdb = await this.tdb();
+    if (!tdb) return { configured: false as const };
+    // esquema v1 (o provisioner atualiza-o sozinho logo a seguir ao deploy)
+    const [{ ok }] = await tdb.$queryRaw<{ ok: boolean }[]>`SELECT to_regclass('school_snapshots') IS NOT NULL AS ok`;
+    if (!ok) return { configured: true as const, upgrading: true as const };
+    const [latest, totalsSeries, activeSeries, [active], activeBySchool, platformSchools, byMonth] = await Promise.all([
+      tdb.$queryRaw<Snapshot[]>`SELECT DISTINCT ON (tenant) * FROM school_snapshots ORDER BY tenant, at DESC`,
+      tdb.$queryRaw<{ day: Date; staff: number; family: number; students: number }[]>`
+        WITH d AS (SELECT DISTINCT ON (day, tenant) * FROM school_snapshots WHERE day >= current_date - 365 ORDER BY day, tenant, at DESC)
+        SELECT day, sum(staff_total)::int AS staff, sum(family_total)::int AS family, sum(students_enrolled)::int AS students FROM d GROUP BY day ORDER BY day`,
+      tdb.$queryRaw<{ day: Date; staff: number; family: number }[]>`
+        SELECT (hour AT TIME ZONE 'Africa/Luanda')::date AS day,
+               count(DISTINCT (tenant, user_id)) FILTER (WHERE user_kind = 'STAFF')::int AS staff,
+               count(DISTINCT (tenant, user_id)) FILTER (WHERE user_kind = 'FAMILY')::int AS family
+          FROM user_buckets WHERE hour >= now() - interval '90 days' GROUP BY 1 ORDER BY 1`,
+      tdb.$queryRaw<{ d1: number; d7: number; d30: number }[]>`
+        SELECT count(DISTINCT (tenant, user_kind, user_id)) FILTER (WHERE hour >= now() - interval '1 day')::int AS d1,
+               count(DISTINCT (tenant, user_kind, user_id)) FILTER (WHERE hour >= now() - interval '7 days')::int AS d7,
+               count(DISTINCT (tenant, user_kind, user_id))::int AS d30
+          FROM user_buckets WHERE hour >= now() - interval '30 days'`,
+      tdb.$queryRaw<{ tenant: string; a7: number; a30: number }[]>`
+        SELECT tenant, count(DISTINCT (user_kind, user_id)) FILTER (WHERE hour >= now() - interval '7 days')::int AS a7, count(DISTINCT (user_kind, user_id))::int AS a30
+          FROM user_buckets WHERE hour >= now() - interval '30 days' GROUP BY tenant`,
+      this.platform.$queryRaw<{ id: string; slug: string; name: string; status: string; created_at: Date; plan: string | null; max_students: number | null }[]>`
+        SELECT s.id, s.slug, s.name, s.status::text AS status, s.created_at, p.name AS plan, p.max_students
+          FROM schools s
+          LEFT JOIN LATERAL (SELECT plan_id FROM subscription_orders o WHERE o.school_id = s.id AND o.status = 'PAID' ORDER BY o.created_at DESC LIMIT 1) o ON true
+          LEFT JOIN plans p ON p.id = o.plan_id
+         WHERE s.slug IS NOT NULL AND s.status IN ('ACTIVE', 'SUSPENDED')`,
+      this.platform.$queryRaw<{ month: Date; registered: number; active: number }[]>`
+        SELECT date_trunc('month', created_at AT TIME ZONE 'Africa/Luanda') AS month, count(*)::int AS registered,
+               count(*) FILTER (WHERE status IN ('ACTIVE', 'SUSPENDED'))::int AS active
+          FROM schools WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'Africa/Luanda') - interval '11 months' GROUP BY 1 ORDER BY 1`,
+    ]);
+    const snap = new Map(latest.map((s) => [s.tenant, s]));
+    const act = new Map(activeBySchool.map((a) => [a.tenant, a]));
+    const sum = (k: keyof Snapshot) => latest.filter((s) => platformSchools.some((p) => p.slug === s.tenant)).reduce((n, s) => n + Number(s[k]), 0);
+    const schools = platformSchools
+      .map((p) => {
+        const s = snap.get(p.slug);
+        const a = act.get(p.slug);
+        const usage = s && p.max_students ? pct(s.students_enrolled, p.max_students) : null;
+        const notes: string[] = [];
+        if (usage !== null && usage >= USERS_ATTENTION.planUsagePct) notes.push(usage >= 100 ? `Limite de alunos do plano atingido (${usage}%)` : `Perto do limite de alunos do plano (${usage}%)`);
+        const accounts = s ? s.staff_active + s.family_active : 0;
+        const never = s ? s.staff_never_logged + s.family_never_logged : 0;
+        if (accounts >= USERS_ATTENTION.minAccounts && (pct(never, accounts) ?? 0) >= USERS_ATTENTION.neverUsedPct) notes.push(`${pct(never, accounts)}% das contas ativadas nunca entraram`);
+        if (s && s.staff_active > 0 && !(a?.a30 ?? 0)) notes.push("Ninguém usou o portal nos últimos 30 dias");
+        return {
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          status: p.status,
+          createdAt: p.created_at.toISOString(),
+          plan: p.plan,
+          maxStudents: p.max_students,
+          planUsagePct: usage,
+          snapshotAt: s?.at.toISOString() ?? null,
+          staff: s ? { total: s.staff_total, active: s.staff_active, invited: s.staff_invited, neverLogged: s.staff_never_logged, seen30d: s.staff_seen_30d } : null,
+          family: s ? { total: s.family_total, active: s.family_active, pending: s.family_pending, neverLogged: s.family_never_logged, seen30d: s.family_seen_30d } : null,
+          studentsEnrolled: s?.students_enrolled ?? null,
+          employees: s?.employees_total ?? null,
+          active7d: a?.a7 ?? 0,
+          active30d: a?.a30 ?? 0,
+          notes,
+        };
+      })
+      .sort((x, y) => y.notes.length - x.notes.length || y.active30d - x.active30d);
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    return {
+      configured: true as const,
+      snapshotAt: latest.reduce<Date | null>((m, s) => (!m || s.at > m ? s.at : m), null)?.toISOString() ?? null,
+      totals: {
+        schools: platformSchools.filter((p) => p.status === "ACTIVE").length,
+        staff: sum("staff_total"),
+        staffActive: sum("staff_active"),
+        staffInvited: sum("staff_invited"),
+        staffNeverLogged: sum("staff_never_logged"),
+        family: sum("family_total"),
+        familyActive: sum("family_active"),
+        familyPending: sum("family_pending"),
+        familyNeverLogged: sum("family_never_logged"),
+        studentsEnrolled: sum("students_enrolled"),
+        employees: sum("employees_total"),
+        active1d: active?.d1 ?? 0,
+        active7d: active?.d7 ?? 0,
+        active30d: active?.d30 ?? 0,
+      },
+      activeSeries: activeSeries.map((r) => ({ day: day(r.day), staff: r.staff, family: r.family })),
+      totalsSeries: totalsSeries.map((r) => ({ day: day(r.day), staff: r.staff, family: r.family, students: r.students })),
+      schoolsByMonth: byMonth.map((r) => ({ month: r.month.toISOString().slice(0, 7), registered: r.registered, active: r.active })),
+      schools,
+      attentionRules: USERS_ATTENTION,
+    };
+  }
 }
+
+interface Snapshot {
+  at: Date;
+  day: Date;
+  tenant: string;
+  staff_total: number;
+  staff_active: number;
+  staff_invited: number;
+  staff_never_logged: number;
+  staff_seen_7d: number;
+  staff_seen_30d: number;
+  family_total: number;
+  family_active: number;
+  family_pending: number;
+  family_never_logged: number;
+  family_seen_7d: number;
+  family_seen_30d: number;
+  students_total: number;
+  students_enrolled: number;
+  employees_total: number;
+}
+
+/** Quando um colégio aparece com notas na página dos utilizadores. */
+export const USERS_ATTENTION = { planUsagePct: 90, neverUsedPct: 50, minAccounts: 10 };

@@ -65,6 +65,14 @@ export class MonitoringController {
     return this.observability.overview(q.periodo);
   }
 
+  @Get("users")
+  @StaffAuth("monitoring.view")
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({ summary: "Utilizadores e crescimento: contas por colégio (ativas, por ativar, nunca entraram), utilizadores ativos (1/7/30 dias), alunos vs limite do plano, colégios por mês" })
+  users() {
+    return this.observability.users();
+  }
+
   @Get("schools/:slug")
   @StaffAuth("monitoring.view")
   @Header("Cache-Control", "no-store")

@@ -16,7 +16,7 @@ import { HrModule } from "./modules/hr/hr.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PedagogyModule } from "./modules/pedagogy/pedagogy.module";
-import { SchoolTelemetryModule } from "./telemetry/school-telemetry";
+import { SchoolTelemetryModule } from "./telemetry/school-telemetry.module";
 import { TenancyModule } from "./tenancy/tenancy.module";
 
 @ApiTags("Sistema")

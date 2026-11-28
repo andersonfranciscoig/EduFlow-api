@@ -133,6 +133,10 @@ export async function telemetryRetention(ctx: TelemetryContext) {
     await client.query(`DELETE FROM request_daily WHERE day < current_date - $1::int`, [DAILY_RETENTION_DAYS]);
     await client.query(`DELETE FROM user_buckets WHERE hour < now() - make_interval(days => $1)`, [USERS_RETENTION_DAYS]);
     await client.query(`DELETE FROM heartbeats WHERE at < now() - make_interval(days => $1)`, [HEARTBEATS_RETENTION_DAYS]);
+    // retratos dos colégios (O2): tanto tempo como os totais por dia (só a partir do esquema v2)
+    if ((await client.query(`SELECT to_regclass('school_snapshots') IS NOT NULL AS ok`)).rows[0]?.ok) {
+      await client.query(`DELETE FROM school_snapshots WHERE day < current_date - $1::int`, [DAILY_RETENTION_DAYS]);
+    }
   } catch (e) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw e;

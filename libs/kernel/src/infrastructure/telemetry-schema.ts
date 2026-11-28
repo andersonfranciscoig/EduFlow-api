@@ -82,11 +82,40 @@ CREATE TABLE IF NOT EXISTS heartbeats (
 CREATE INDEX IF NOT EXISTS heartbeats_at_idx ON heartbeats (service, at);
 `,
   },
+  {
+    // O2 · utilizadores e crescimento: um retrato por colégio (o school-api conta na BD de cada colégio,
+    // uma vez por dia; se houver mais do que um no mesmo dia, vale o último)
+    version: 2,
+    sql: `
+CREATE TABLE IF NOT EXISTS school_snapshots (
+  at timestamptz NOT NULL,
+  day date NOT NULL,
+  tenant text NOT NULL,
+  staff_total integer NOT NULL,
+  staff_active integer NOT NULL,
+  staff_invited integer NOT NULL,
+  staff_never_logged integer NOT NULL,
+  staff_seen_7d integer NOT NULL,
+  staff_seen_30d integer NOT NULL,
+  family_total integer NOT NULL,
+  family_active integer NOT NULL,
+  family_pending integer NOT NULL,
+  family_never_logged integer NOT NULL,
+  family_seen_7d integer NOT NULL,
+  family_seen_30d integer NOT NULL,
+  students_total integer NOT NULL,
+  students_enrolled integer NOT NULL,
+  employees_total integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS school_snapshots_day_idx ON school_snapshots (day, tenant);
+`,
+  },
 ];
 export const TELEMETRY_SCHEMA_VERSION = TELEMETRY_MIGRATIONS[TELEMETRY_MIGRATIONS.length - 1].version;
 
-/** As permissões dos dois utilizadores (repetidas a cada versão: as tabelas novas ficam abrangidas). */
-/** Só os dois utilizadores (e o dono) entram; ninguém cria tabelas no esquema público. */
+/**
+ * As permissões dos dois utilizadores (repetidas a cada versão: as tabelas novas ficam abrangidas).
+ * Só os dois utilizadores (e o dono) entram; ninguém cria tabelas no esquema público. */
 export const telemetryGrants = (database: string) => {
   const { ingest, panel } = telemetryRoles(database);
   const db = `"${database.replace(/"/g, "")}"`;
@@ -96,7 +125,7 @@ GRANT CONNECT ON DATABASE ${db} TO "${ingest}", "${panel}";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${ingest}", "${panel}";
 GRANT USAGE ON SCHEMA public TO "${ingest}", "${panel}";
-GRANT INSERT ON request_buckets, user_buckets, heartbeats TO "${ingest}";
+GRANT INSERT ON request_buckets, user_buckets, heartbeats, school_snapshots TO "${ingest}";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${panel}";
 GRANT INSERT ON request_buckets, user_buckets, heartbeats TO "${panel}";
 `;
