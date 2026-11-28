@@ -77,7 +77,7 @@ export class SchoolTelemetry implements OnApplicationBootstrap, OnModuleDestroy 
         : r.family
           ? { kind: "FAMILY" as const, id: r.family.account.id, name: r.family.account.fullName, role: r.family.account.kind }
           : null;
-      this.recorder.record({ tenant: r.tenant?.entry.slug ?? null, area: areaOf(path), status: res.statusCode, ms, user });
+      this.recorder.record({ tenant: r.tenant?.entry.slug ?? null, area: areaOf(path), status: res.statusCode, ms, user, ip: req.ip ?? null, path });
     });
     next();
   };

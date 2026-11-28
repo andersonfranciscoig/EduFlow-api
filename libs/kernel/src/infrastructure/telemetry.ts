@@ -15,6 +15,28 @@ export interface RequestSample {
   status: number;
   ms: number;
   user?: { kind: "STAFF" | "FAMILY"; id: string; name: string | null; role: string | null } | null;
+  /** IP do pedido (O4): só se guarda o prefixo (/24 IPv4, /48 IPv6) */
+  ip?: string | null;
+  /** caminho (O4): distingue as entradas falhadas dos outros 401 */
+  path?: string;
+}
+
+/** O que a segurança conta (O4). */
+export type SecurityKind = "REQUEST" | "AUTH_FAILED" | "FORBIDDEN" | "RATE_LIMITED" | "SERVER_ERROR";
+const AUTH_PATH = /\/(auth|sign-in|login|password-reset|email-code)(\/|$|\?)/;
+
+/** O prefixo de um IP (nunca o IP inteiro): 203.0.113.0/24 ou 2001:db8:1::/48. */
+export function ipPrefix(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const v4 = ip.replace(/^::ffff:/i, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v4)) return `${v4.split(".").slice(0, 3).join(".")}.0/24`;
+  if (!ip.includes(":")) return null;
+  // expande o "::" para ficar com os 3 primeiros grupos
+  const [head, tail = ""] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return `${groups.slice(0, 3).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/48`;
 }
 
 /** Um email: de que colégio, se é essencial, a etiqueta do envio e o que lhe aconteceu (nunca o destinatário). */
@@ -64,6 +86,7 @@ export class TelemetryRecorder {
   private requests = new Map<string, Bucket>();
   private users = new Map<string, UserBucket>();
   private emails = new Map<string, { count: number; credits: number }>();
+  private security = new Map<string, number>();
   private timer: NodeJS.Timeout | null = null;
   private flushing = false;
   private lastWriteAt: Date | null = null;
@@ -103,6 +126,19 @@ export class TelemetryRecorder {
     const slot = LATENCY_BOUNDS.findIndex((x) => ms <= x);
     b.h[slot === -1 ? LATENCY_BOUNDS.length : slot]++;
     this.requests.set(key, b);
+    // O4 · segurança: por prefixo de IP, os pedidos e os sinais (entradas falhadas, recusas, 429, 5xx)
+    const prefix = ipPrefix(s.ip);
+    if (prefix && this.security.size < MAX_KEYS) {
+      const add = (kind: SecurityKind, tenant: string, area: string) => {
+        const k = `${minute}|${tenant}|${kind}|${prefix}|${area}`;
+        this.security.set(k, (this.security.get(k) ?? 0) + 1);
+      };
+      add("REQUEST", "", "*");
+      if (s.status === 429) add("RATE_LIMITED", s.tenant ?? "", s.area);
+      else if (s.status === 401 && AUTH_PATH.test(s.path ?? "")) add("AUTH_FAILED", s.tenant ?? "", s.area);
+      else if (s.status === 403) add("FORBIDDEN", s.tenant ?? "", s.area);
+      else if (s.status >= 500) add("SERVER_ERROR", s.tenant ?? "", s.area);
+    }
     if (s.user && s.tenant && UUID.test(s.user.id)) {
       const hour = floorTo(at, 3_600_000).toISOString();
       const uk = `${hour}|${s.tenant}|${s.user.kind}|${s.user.id}`;
@@ -133,9 +169,11 @@ export class TelemetryRecorder {
     const requests = this.requests;
     const users = this.users;
     const emails = this.emails;
+    const security = this.security;
     this.requests = new Map();
     this.users = new Map();
     this.emails = new Map();
+    this.security = new Map();
     try {
       const db = await this.executor();
       if (!db) return;
@@ -206,8 +244,28 @@ export class TelemetryRecorder {
             for (const [k, e] of emails) if (!this.emails.has(k) && this.emails.size < MAX_KEYS) this.emails.set(k, e);
           });
       }
+      // segurança à parte (esquema antigo sem a tabela não trava o resto)
+      if (security.size) {
+        const rows = [...security.entries()].map(([k, n]) => ({ k: k.split("|"), n }));
+        await db
+          .$executeRawUnsafe(
+            `INSERT INTO security_buckets (minute, service, tenant, kind, ip_prefix, area, count)
+             SELECT m::timestamptz, $1, nullif(t, ''), k, p, a, n FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[]) AS x(m, t, k, p, a, n)`,
+            this.service,
+            rows.map((r) => r.k[0]),
+            rows.map((r) => r.k[1]),
+            rows.map((r) => r.k[2]),
+            rows.map((r) => r.k[3]),
+            rows.map((r) => r.k[4]),
+            rows.map((r) => r.n),
+          )
+          .catch(() => {
+            for (const [k, n] of security) if (!this.security.has(k) && this.security.size < MAX_KEYS) this.security.set(k, n);
+          });
+      }
     } catch (e) {
       for (const [k, v] of emails) if (!this.emails.has(k) && this.emails.size < MAX_KEYS) this.emails.set(k, v);
+      for (const [k, v] of security) if (!this.security.has(k) && this.security.size < MAX_KEYS) this.security.set(k, v);
       this.lastError = String((e as Error).message ?? e).slice(0, 300);
       // devolve à memória (somando ao que chegou entretanto), até ao limite
       for (const [k, b] of requests) {

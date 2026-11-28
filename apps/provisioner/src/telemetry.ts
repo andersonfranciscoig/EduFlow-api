@@ -137,6 +137,10 @@ export async function telemetryRetention(ctx: TelemetryContext) {
     if ((await client.query(`SELECT to_regclass('school_snapshots') IS NOT NULL AS ok`)).rows[0]?.ok) {
       await client.query(`DELETE FROM school_snapshots WHERE day < current_date - $1::int`, [DAILY_RETENTION_DAYS]);
     }
+    // segurança (O4): por minuto e prefixo de IP — o mesmo tempo dos minutos dos pedidos
+    if ((await client.query(`SELECT to_regclass('security_buckets') IS NOT NULL AS ok`)).rows[0]?.ok) {
+      await client.query(`DELETE FROM security_buckets WHERE minute < now() - make_interval(days => $1)`, [MINUTES_RETENTION_DAYS]);
+    }
     // emails (O3): por hora, o mesmo tempo (dá o ano inteiro)
     if ((await client.query(`SELECT to_regclass('email_buckets') IS NOT NULL AS ok`)).rows[0]?.ok) {
       await client.query(`DELETE FROM email_buckets WHERE hour < now() - make_interval(days => $1)`, [DAILY_RETENTION_DAYS]);

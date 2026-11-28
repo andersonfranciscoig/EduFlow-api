@@ -41,6 +41,12 @@ export const PERMISSION_CATALOG = [
     label: "Gerir a monitorização",
     description: "Registar a base de dados de telemetria (2FA recente), limites e alertas.",
   },
+  {
+    key: "security.alerts",
+    group: "Monitorização",
+    label: "Receber alertas de segurança",
+    description: "Recebe por email os alertas de possíveis ataques (picos de tráfego, força bruta nas entradas, um IP a inundar) e de APIs em baixo.",
+  },
   { key: "settings.manage", group: "Definições", label: "Gerir definições", description: "Alterar as definições gerais da plataforma." },
 ] as const;
 
