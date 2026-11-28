@@ -7,8 +7,8 @@ crescimento, emails e quotas, segurança e alertas. Feito em quatro fases, cada 
 | --- | --- | --- |
 | **O1** | BD de telemetria registada no painel; pedidos, sucesso, erros e tempos; estado das APIs; colégios que requerem atenção; detalhe por colégio e por utilizador | feito (#70, #71) |
 | **O2** | Utilizadores e crescimento: ativos, contas que não usam, crescimento da plataforma, retratos por colégio | feito (#72) |
-| **O3** | Emails: por dia/mês/ano e por colégio, limite por plano, avisos a 80 % e 100 % ao dono, créditos, só os essenciais acima do limite | ver abaixo |
-| O4 | Segurança e alertas: falhas de autenticação, 429, picos por IP, picos de 5xx; alertas no painel e por email | a seguir |
+| **O3** | Emails: por dia/mês/ano e por colégio, limite por plano, avisos a 80 % e 100 % ao dono, créditos, só os essenciais acima do limite | feito (#73) |
+| **O4** | Segurança e alertas: falhas de autenticação, 429, picos por IP, picos de 5xx; alertas no painel e por email | ver abaixo |
 
 ## O1 · BD de telemetria
 
@@ -139,6 +139,32 @@ platform-api também, sem colégio.
 | GET | school-api `v1/emails/usage` | direção |
 
 Configuração: `EDUFLOW_SITE_URL` no school-api (link "comprar créditos" nos avisos; por omissão `http://localhost:3001`). Opcional: `EMAIL_ALLOWANCE_TTL_MS` (60 000).
+
+## O4 · Segurança e alertas
+
+**O que se conta** (telemetria v4, `security_buckets`, por minuto, 30 dias): por **prefixo de IP**
+(/24 em IPv4, /48 em IPv6 — nunca o IP inteiro), todos os pedidos e os sinais: entradas falhadas
+(401 em caminhos de autenticação), recusas (403), pedidos travados pelo limite (429) e erros do servidor.
+
+**Avaliador** (platform-api, de minuto a minuto; `SECURITY_ALERTS_ENABLED=false` desliga):
+
+| Alerta | Gravidade | Quando |
+| --- | --- | --- |
+| Pico de tráfego (possível DDoS) | crítico | ≥ 3 000 pedidos em 5 min **e** ≥ 5× a média das últimas 24 h |
+| Um endereço a inundar | crítico | ≥ 1 500 pedidos de um prefixo em 5 min |
+| Força bruta nas entradas | crítico | ≥ 20 entradas falhadas de um prefixo em 10 min |
+| Muitas entradas falhadas de vários endereços | crítico | ≥ 100 em 10 min de ≥ 3 prefixos |
+| Muitos pedidos travados (429) | aviso | ≥ 100 de um prefixo em 5 min |
+| Muitas recusas (403) | aviso | ≥ 50 de um prefixo em 10 min |
+| Erros do servidor | crítico | ≥ 5 % com ≥ 100 pedidos em 5 min |
+| API sem sinal | crítico | sem sinal de vida há 3 min (só se o próprio platform-api estiver em dia) |
+
+- Um alerta por assunto enquanto não estiver resolvido (`security_alerts`, índice único parcial — várias instâncias não duplicam); as avaliações seguintes só sobem as ocorrências e o último sinal.
+- O **primeiro sinal** de cada alerta vai por email a quem tem a permissão nova **`security.alerts`** (o ADMIN tem-na; não é dada a mais ninguém automaticamente).
+- Sem novos sinais durante 30 min, fecha-se sozinho; resolvido à mão e o sinal volta → abre um alerta novo.
+- Painel → Monitorização → **Segurança**: alertas abertos (com o conselho do que fazer; "Estou a ver" e "Resolvido" com `monitoring.manage`), sinais por hora (24 h), prefixos mais ativos e o histórico. Com alertas abertos aparece um aviso no topo de todo o painel.
+
+APIs (`v1/platform/monitoring`): `GET security`, `GET security/open` (`monitoring.view`); `POST security/alerts/:id/ack` e `/resolve` (`monitoring.manage`).
 
 ### Fora do âmbito da aplicação
 

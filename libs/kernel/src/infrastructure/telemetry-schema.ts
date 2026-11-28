@@ -130,6 +130,23 @@ CREATE TABLE IF NOT EXISTS email_buckets (
 CREATE INDEX IF NOT EXISTS email_buckets_hour_idx ON email_buckets (hour, tenant);
 `,
   },
+  {
+    // O4 · segurança: por minuto e PREFIXO de IP (/24, /48 — nunca o IP), os pedidos e os sinais de ataque
+    version: 4,
+    sql: `
+CREATE TABLE IF NOT EXISTS security_buckets (
+  minute timestamptz NOT NULL,
+  service text NOT NULL,
+  tenant text,
+  -- REQUEST (todos os pedidos do prefixo) | AUTH_FAILED | FORBIDDEN | RATE_LIMITED | SERVER_ERROR
+  kind text NOT NULL,
+  ip_prefix text NOT NULL,
+  area text NOT NULL,
+  count integer NOT NULL
+);
+CREATE INDEX IF NOT EXISTS security_buckets_minute_idx ON security_buckets (minute, kind);
+`,
+  },
 ];
 export const TELEMETRY_SCHEMA_VERSION = TELEMETRY_MIGRATIONS[TELEMETRY_MIGRATIONS.length - 1].version;
 
@@ -145,8 +162,8 @@ GRANT CONNECT ON DATABASE ${db} TO "${ingest}", "${panel}";
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${ingest}", "${panel}";
 GRANT USAGE ON SCHEMA public TO "${ingest}", "${panel}";
-GRANT INSERT ON request_buckets, user_buckets, heartbeats, school_snapshots, email_buckets TO "${ingest}";
+GRANT INSERT ON request_buckets, user_buckets, heartbeats, school_snapshots, email_buckets, security_buckets TO "${ingest}";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${panel}";
-GRANT INSERT ON request_buckets, user_buckets, heartbeats, email_buckets TO "${panel}";
+GRANT INSERT ON request_buckets, user_buckets, heartbeats, email_buckets, security_buckets TO "${panel}";
 `;
 };

@@ -78,7 +78,7 @@ export class PlatformTelemetry implements OnApplicationBootstrap, OnModuleDestro
     res.on("finish", () => {
       const path = req.originalUrl || req.url;
       if (/^\/api\/(health|docs)/.test(path)) return;
-      this.recorder.record({ tenant: null, area: areaOf(path), status: res.statusCode, ms: Number(process.hrtime.bigint() - start) / 1e6, user: null });
+      this.recorder.record({ tenant: null, area: areaOf(path), status: res.statusCode, ms: Number(process.hrtime.bigint() - start) / 1e6, user: null, ip: req.ip ?? null, path });
     });
     next();
   };

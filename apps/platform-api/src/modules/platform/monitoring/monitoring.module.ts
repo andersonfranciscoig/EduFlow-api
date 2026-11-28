@@ -5,7 +5,10 @@ import type { Env } from "../../../config/env";
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformDatabaseModule } from "../infrastructure/platform-database.module";
 import { PlatformPrismaService } from "../infrastructure/platform-prisma.service";
+import type { Mailer } from "../../../../../../libs/kernel/src/infrastructure/mail";
+import { PLATFORM_MAILER, VerificationModule } from "../verification/verification.module";
 import { EmailInsights } from "./application/EmailInsights";
+import { SecurityAlerts } from "./application/SecurityAlerts";
 import { Observability } from "./application/Observability";
 import { TelemetryStoreService } from "./application/TelemetryStoreService";
 import { PlatformTelemetry } from "./infrastructure/platform-telemetry";
@@ -16,7 +19,7 @@ import { MonitoringController } from "./presentation/monitoring.controller";
  * e o tráfego da plataforma e de cada colégio. Só agregados; nunca dados dos colégios.
  */
 @Module({
-  imports: [PlatformDatabaseModule, IdentityModule],
+  imports: [PlatformDatabaseModule, IdentityModule, VerificationModule],
   controllers: [MonitoringController],
   providers: [
     PlatformTelemetry,
@@ -31,6 +34,13 @@ import { MonitoringController } from "./presentation/monitoring.controller";
     },
     { provide: Observability, inject: [PlatformPrismaService, PlatformTelemetry], useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry) => new Observability(prisma, telemetry) },
     { provide: EmailInsights, inject: [PlatformPrismaService, PlatformTelemetry], useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry) => new EmailInsights(prisma, telemetry) },
+    {
+      // O4 · alertas de segurança e de saúde (de minuto a minuto; email a quem tem security.alerts)
+      provide: SecurityAlerts,
+      inject: [PlatformPrismaService, PlatformTelemetry, PLATFORM_MAILER, ConfigService],
+      useFactory: (prisma: PlatformPrismaService, telemetry: PlatformTelemetry, mailer: Mailer, config: ConfigService<Env, true>) =>
+        new SecurityAlerts(prisma, telemetry, mailer, config.get("FRONTEND_URL", { infer: true })),
+    },
   ],
   exports: [PlatformTelemetry, EmailInsights],
 })

@@ -513,6 +513,29 @@ model EmailCreditOrder {
   @@map("email_credit_orders")
 }
 
+/// Alerta de segurança/saúde (O4): um por assunto enquanto não estiver resolvido.
+model SecurityAlert {
+  id                 String    @id @db.Uuid
+  kind               String
+  severity           String
+  title              String
+  detail             Json      @default("{}")
+  dedupeKey          String    @map("dedupe_key")
+  tenant             String?
+  status             String    @default("OPEN")
+  occurrences        Int       @default(1)
+  firstAt            DateTime  @default(now()) @map("first_at") @db.Timestamptz(6)
+  lastAt             DateTime  @default(now()) @map("last_at") @db.Timestamptz(6)
+  notifiedAt         DateTime? @map("notified_at") @db.Timestamptz(6)
+  acknowledgedByName String?   @map("acknowledged_by_name")
+  acknowledgedAt     DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedByName     String?   @map("resolved_by_name")
+  resolvedAt         DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  @@index([status, lastAt(sort: Desc)], map: "security_alerts_status_idx")
+  @@map("security_alerts")
+}
+
 /// A BD de telemetria (uma linha): estado, esquema aplicado e os URLs SELADOS de cada serviço.
 model TelemetryStore {
   id               Int       @id @default(1) @db.SmallInt
