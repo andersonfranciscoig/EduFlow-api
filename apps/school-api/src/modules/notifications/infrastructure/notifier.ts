@@ -115,6 +115,8 @@ export class Notifier {
           html: frame(tenant.name ?? "EduFlow", title, body ?? "", url, n.sections),
           text: `${title}\n\n${body ?? ""}${sectionsText(n.sections ?? [])}${url ? `\n\nAbrir no portal: ${url}` : ""}`,
           tags: [`notify-${n.kind.toLowerCase()}`],
+          tenant: tenant.slug,
+          reportBlocked: true,
         });
         await log("EMAIL", "SENT", id, u.email, null);
       } catch (e) {
@@ -135,6 +137,8 @@ export class Notifier {
       html: frame(school, m.title, m.body, url, m.sections, "Abrir na área da família"),
       text: `${m.title}\n\n${m.body}${sectionsText(m.sections)}\n\nAbrir na área da família: ${url}`,
       tags: [`notify-${m.kind.toLowerCase()}`],
+      tenant: tenant.slug,
+      reportBlocked: true,
     });
   }
 }

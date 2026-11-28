@@ -32,7 +32,7 @@ export class EmailApplicationsMailer implements ApplicationsMailer {
 </td></tr>
 <tr><td style="padding:24px 28px 32px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#163832;color:#DAF1DE;text-decoration:none;font-size:14px;font-weight:600;padding:13px 22px;border-radius:999px">Ver o comprovativo</a></td></tr>
 </table></td></tr></table></body></html>`;
-    await this.mailer.send({ to: input.to, subject: `Matrícula confirmada (${input.number}) · ${input.school.name}`, html, text, tags: ["eduflow-portal", "enrollment-confirmed"] });
+    await this.mailer.send({ to: input.to, subject: `Matrícula confirmada (${input.number}) · ${input.school.name}`, html, text, tenant: input.school.slug, tags: ["eduflow-portal", "enrollment-confirmed"] });
   }
 
   async submitted(input: Parameters<ApplicationsMailer["submitted"]>[0]) {
@@ -64,7 +64,7 @@ export class EmailApplicationsMailer implements ApplicationsMailer {
 </td></tr>
 <tr><td style="padding:24px 28px 32px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#163832;color:#DAF1DE;text-decoration:none;font-size:14px;font-weight:600;padding:13px 22px;border-radius:999px">Acompanhar a inscrição</a></td></tr>
 </table></td></tr></table></body></html>`;
-    await this.mailer.send({ to: input.to, subject: `Inscrição recebida (${input.number}) · ${input.school.name}`, html, text, tags: ["eduflow-portal", "application-submitted"] });
+    await this.mailer.send({ to: input.to, subject: `Inscrição recebida (${input.number}) · ${input.school.name}`, html, text, tenant: input.school.slug, tags: ["eduflow-portal", "application-submitted"] });
   }
 
   async decision(input: Parameters<ApplicationsMailer["decision"]>[0]) {
@@ -114,6 +114,6 @@ ${input.steps.length ? `<p style="margin:14px 0 0;font-size:14px;color:#235347">
 </td></tr>
 <tr><td style="padding:24px 28px 32px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#163832;color:#DAF1DE;text-decoration:none;font-size:14px;font-weight:600;padding:13px 22px;border-radius:999px">${escapeHtml(copy.button)}</a></td></tr>
 </table></td></tr></table></body></html>`;
-    await this.mailer.send({ to: input.to, subject: `${copy.subject} · ${input.school.name}`, html, text, tags: ["eduflow-portal", `application-${input.status.toLowerCase()}`] });
+    await this.mailer.send({ to: input.to, subject: `${copy.subject} · ${input.school.name}`, html, text, tenant: input.school.slug, tags: ["eduflow-portal", `application-${input.status.toLowerCase()}`] });
   }
 }

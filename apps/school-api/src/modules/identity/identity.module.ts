@@ -4,7 +4,8 @@ import { JwtModule, JwtService } from "@nestjs/jwt";
 import type { Clock, IdGenerator } from "../../../../../libs/kernel/src/application/ports";
 import { BcryptPasswordHasher } from "../../../../../libs/kernel/src/infrastructure/BcryptPasswordHasher";
 import { readKeyFile } from "../../../../../libs/kernel/src/infrastructure/keys";
-import { BrevoMailer, ConsoleMailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import type { Mailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import { SCHOOL_MAILER } from "../../mail/mail.module";
 import { SecretBox } from "../../../../../libs/kernel/src/infrastructure/secret-box";
 import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infrastructure/system";
 import { generateRecoveryCodes, hashRecoveryCode, totp } from "../../../../../libs/kernel/src/infrastructure/totp";
@@ -88,20 +89,8 @@ import { UsersController } from "./presentation/http/users.controller";
     { provide: T.RecoveryCodes, useValue: { generate: () => generateRecoveryCodes(), hash: hashRecoveryCode } },
     {
       provide: T.CodeMailer,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>): CodeMailer => {
-        const settings = {
-          from: config.get("EMAIL_FROM", { infer: true }),
-          fromName: config.get("EMAIL_FROM_NAME", { infer: true }),
-          replyTo: config.get("EMAIL_REPLY_TO", { infer: true }),
-        };
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const mailer =
-          config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile
-            ? new BrevoMailer(readKeyFile(keyFile), settings)
-            : new ConsoleMailer();
-        return new EmailCodeMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true }));
-      },
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer): CodeMailer => new EmailCodeMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })),
     },
     TenantScopes,
 
@@ -142,11 +131,8 @@ import { UsersController } from "./presentation/http/users.controller";
     {
       // utilizadores do colégio (convites e permissões) — só o responsável
       provide: ManageUsers,
-      inject: [ConfigService, T.IdGenerator, T.Clock],
-      useFactory: (config: ConfigService<Env, true>, ids: IdGenerator, clock: Clock) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, T.IdGenerator, T.Clock, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, ids: IdGenerator, clock: Clock, mailer: Mailer) => {
         return new ManageUsers(new EmailUserInviteMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })), ids, clock);
       },
     },
@@ -161,17 +147,8 @@ import { UsersController } from "./presentation/http/users.controller";
     { provide: T.SupportTokenService, inject: [JwtService], useFactory: (jwt: JwtService) => new JwtSupportTokenService(jwt) },
     {
       provide: T.SupportNotifier,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>): SupportNotifier => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = {
-          from: config.get("EMAIL_FROM", { infer: true }),
-          fromName: config.get("EMAIL_FROM_NAME", { infer: true }),
-          replyTo: config.get("EMAIL_REPLY_TO", { infer: true }),
-        };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
-        return new SupportMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true }));
-      },
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer): SupportNotifier => new SupportMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })),
     },
     {
       provide: SupportAccess,

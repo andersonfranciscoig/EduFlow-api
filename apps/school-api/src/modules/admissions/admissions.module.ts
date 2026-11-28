@@ -3,8 +3,8 @@ import type { TenantContext } from "../../tenancy/tenant-context";
 import { PrismaApplicationsRepository } from "./infrastructure/prisma-applications";
 import { PrismaEnrollmentsRepository } from "./infrastructure/prisma-enrollments";
 import { ConfigService } from "@nestjs/config";
-import { readKeyFile } from "../../../../../libs/kernel/src/infrastructure/keys";
-import { BrevoMailer, ConsoleMailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import type { Mailer } from "../../../../../libs/kernel/src/infrastructure/mail";
+import { SCHOOL_MAILER } from "../../mail/mail.module";
 import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infrastructure/system";
 import type { Env } from "../../config/env";
 import { AttendanceModule } from "../attendance/attendance.module";
@@ -48,21 +48,15 @@ import { EnrollmentConfigController, FamilyApplicationsController, PublicAdmissi
     { provide: AdmissionForms, useFactory: () => new AdmissionForms(uuidGenerator, systemClock) },
     {
       provide: Applications,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer) => {
         return new Applications(uuidGenerator, systemClock, new EmailApplicationsMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })), config.get("DEFAULT_PHONE_COUNTRY_CODE", { infer: true }));
       },
     },
     {
       provide: ApplicationReview,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer) => {
         return new ApplicationReview(systemClock, new EmailApplicationsMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })));
       },
     },
@@ -71,11 +65,8 @@ import { EnrollmentConfigController, FamilyApplicationsController, PublicAdmissi
     { provide: Students, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new Students(systemClock, config.get("DEFAULT_PHONE_COUNTRY_CODE", { infer: true })) },
     {
       provide: Enrollments,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => {
-        const keyFile = config.get("EMAIL_API_KEY_FILE", { infer: true });
-        const settings = { from: config.get("EMAIL_FROM", { infer: true }), fromName: config.get("EMAIL_FROM_NAME", { infer: true }), replyTo: config.get("EMAIL_REPLY_TO", { infer: true }) };
-        const mailer = config.get("EMAIL_PROVIDER", { infer: true }) === "brevo" && keyFile ? new BrevoMailer(readKeyFile(keyFile), settings) : new ConsoleMailer();
+      inject: [ConfigService, SCHOOL_MAILER],
+      useFactory: (config: ConfigService<Env, true>, mailer: Mailer) => {
         return new Enrollments(systemClock, new EmailApplicationsMailer(mailer, config.get("PORTAL_URL_TEMPLATE", { infer: true })));
       },
     },

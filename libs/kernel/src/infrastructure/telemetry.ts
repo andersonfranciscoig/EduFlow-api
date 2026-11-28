@@ -17,6 +17,16 @@ export interface RequestSample {
   user?: { kind: "STAFF" | "FAMILY"; id: string; name: string | null; role: string | null } | null;
 }
 
+/** Um email: de que colégio, se é essencial, a etiqueta do envio e o que lhe aconteceu (nunca o destinatário). */
+export interface EmailSample {
+  tenant: string | null;
+  category: "ESSENTIAL" | "OTHER";
+  tag: string;
+  outcome: "SENT" | "BLOCKED" | "FAILED";
+  /** enviado com um crédito comprado (depois do limite do mês) */
+  credit?: boolean;
+}
+
 interface Bucket {
   count: number;
   sumMs: number;
@@ -53,6 +63,7 @@ export class TelemetryRecorder {
   private readonly startedAt = new Date();
   private requests = new Map<string, Bucket>();
   private users = new Map<string, UserBucket>();
+  private emails = new Map<string, { count: number; credits: number }>();
   private timer: NodeJS.Timeout | null = null;
   private flushing = false;
   private lastWriteAt: Date | null = null;
@@ -104,14 +115,27 @@ export class TelemetryRecorder {
     }
   }
 
+  recordEmail(s: EmailSample, at = new Date()) {
+    if (this.emails.size > MAX_KEYS) return;
+    const hour = floorTo(at, 3_600_000).toISOString();
+    const tag = s.tag.replace(/[^a-z0-9_-]/gi, "").slice(0, 60) || "outro";
+    const key = `${hour}|${s.tenant ?? ""}|${s.category}|${tag}|${s.outcome}`;
+    const e = this.emails.get(key) ?? { count: 0, credits: 0 };
+    e.count++;
+    if (s.credit) e.credits++;
+    this.emails.set(key, e);
+  }
+
   /** Escreve o que está em memória (e um sinal de vida). Se falhar, os dados voltam à memória. */
   async flush() {
     if (this.flushing) return;
     this.flushing = true;
     const requests = this.requests;
     const users = this.users;
+    const emails = this.emails;
     this.requests = new Map();
     this.users = new Map();
+    this.emails = new Map();
     try {
       const db = await this.executor();
       if (!db) return;
@@ -162,7 +186,28 @@ export class TelemetryRecorder {
       );
       this.lastWriteAt = new Date();
       this.lastError = null;
+      // emails à parte: uma BD de telemetria ainda sem a tabela (esquema antigo) não trava o resto
+      if (emails.size) {
+        const rows = [...emails.entries()].map(([k, e]) => ({ k: k.split("|"), e }));
+        await db
+          .$executeRawUnsafe(
+            `INSERT INTO email_buckets (hour, service, tenant, category, tag, outcome, credits, count)
+             SELECT h::timestamptz, $1, nullif(t, ''), c, g, o, cr, n FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[]) AS x(h, t, c, g, o, cr, n)`,
+            this.service,
+            rows.map((r) => r.k[0]),
+            rows.map((r) => r.k[1]),
+            rows.map((r) => r.k[2]),
+            rows.map((r) => r.k[3]),
+            rows.map((r) => r.k[4]),
+            rows.map((r) => r.e.credits),
+            rows.map((r) => r.e.count),
+          )
+          .catch(() => {
+            for (const [k, e] of emails) if (!this.emails.has(k) && this.emails.size < MAX_KEYS) this.emails.set(k, e);
+          });
+      }
     } catch (e) {
+      for (const [k, v] of emails) if (!this.emails.has(k) && this.emails.size < MAX_KEYS) this.emails.set(k, v);
       this.lastError = String((e as Error).message ?? e).slice(0, 300);
       // devolve à memória (somando ao que chegou entretanto), até ao limite
       for (const [k, b] of requests) {

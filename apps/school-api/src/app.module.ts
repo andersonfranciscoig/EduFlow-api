@@ -16,6 +16,8 @@ import { HrModule } from "./modules/hr/hr.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PedagogyModule } from "./modules/pedagogy/pedagogy.module";
+import { EmailUsageModule } from "./mail/email-usage.controller";
+import { MailModule } from "./mail/mail.module";
 import { SchoolTelemetryModule } from "./telemetry/school-telemetry.module";
 import { TenancyModule } from "./tenancy/tenancy.module";
 
@@ -47,6 +49,9 @@ class HealthController {
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
     TenancyModule,
     SchoolTelemetryModule,
+    // o mailer de todos os módulos, com o limite de emails de cada colégio (O3)
+    MailModule,
+    EmailUsageModule,
     IdentityModule,
     PedagogyModule,
     FinanceModule,

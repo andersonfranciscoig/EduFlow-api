@@ -63,7 +63,7 @@ export class EmailFamilyMailer implements FamilyMailer {
 <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#235347">${copy.intro}</p>
 <div style="background:#DAF1DE;border-radius:16px;padding:18px;text-align:center;font-size:32px;font-weight:700;letter-spacing:10px;color:#051F20">${spaced}</div>
 <p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#235347">Válido durante ${input.validMinutes} minutos e só pode ser usado uma vez.</p>`;
-    await this.mailer.send({ to: input.to, subject: copy.subject(input.school.name), html: frame(escapeHtml(input.school.name), body, url), text, tags: ["eduflow-portal", copy.tag] });
+    await this.mailer.send({ to: input.to, subject: copy.subject(input.school.name), html: frame(escapeHtml(input.school.name), body, url), text, tenant: input.school.slug, tags: ["eduflow-portal", copy.tag] });
   }
 
   async alreadyRegistered(input: Parameters<FamilyMailer["alreadyRegistered"]>[0]) {
@@ -82,7 +82,7 @@ export class EmailFamilyMailer implements FamilyMailer {
     const body = `<p style="margin:0 0 12px;font-size:20px;font-weight:600">Olá, ${escapeHtml(firstName)}.</p>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#235347">Alguém tentou criar uma conta da área da família com este email, mas <strong>já tem uma conta</strong>.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#235347">Entre com o seu email e senha. Se se esqueceu da senha, use “Esqueci-me da senha”.</p>`;
-    await this.mailer.send({ to: input.to, subject: `Já tem conta na área da família · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tags: ["eduflow-portal", "family-exists"] });
+    await this.mailer.send({ to: input.to, subject: `Já tem conta na área da família · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tenant: input.school.slug, tags: ["eduflow-portal", "family-exists"] });
   }
 
   async handoverInvite(input: Parameters<FamilyMailer["handoverInvite"]>[0]) {
@@ -104,6 +104,6 @@ export class EmailFamilyMailer implements FamilyMailer {
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#235347">Já fez 18 anos: a partir de agora é <strong>você</strong> quem trata dos seus assuntos no colégio — inscrições, renovações, horário.</p>
 <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#235347">${escapeHtml(input.guardianName)}, o seu encarregado de educação até agora, convidou-o a usar a sua própria conta na área da família.</p>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#235347">Crie a conta de <strong>aluno maior de idade</strong> com este email e a sua data de nascimento (se já tem, basta entrar): o seu registo passa a ser seu.</p>`;
-    await this.mailer.send({ to: input.to, subject: `Passe a gerir a sua conta · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tags: ["eduflow-portal", "family-handover"] });
+    await this.mailer.send({ to: input.to, subject: `Passe a gerir a sua conta · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tenant: input.school.slug, tags: ["eduflow-portal", "family-handover"] });
   }
 }

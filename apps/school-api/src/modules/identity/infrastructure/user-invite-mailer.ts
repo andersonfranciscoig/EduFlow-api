@@ -41,6 +41,6 @@ export class EmailUserInviteMailer implements UserInviteMailer {
 <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#8EB69B">Se não esperava este convite, ignore este email.</p></td></tr>
 </table></td></tr></table></body></html>`;
 
-    await this.mailer.send({ to: input.to, subject: `Convite para o portal do ${input.school.name}`, html, text, tags: ["eduflow-portal", "user-invite"] });
+    await this.mailer.send({ to: input.to, subject: `Convite para o portal do ${input.school.name}`, html, text, tenant: input.school.slug, tags: ["eduflow-portal", "user-invite"] });
   }
 }

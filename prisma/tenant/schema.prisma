@@ -423,6 +423,20 @@ model LessonPending {
   @@map("lesson_pendings")
 }
 
+/// Emails do mês (O3): limite do plano, créditos gastos, bloqueados e avisos ao responsável.
+model EmailUsage {
+  month         String    @id
+  essentialSent Int       @default(0) @map("essential_sent")
+  otherSent     Int       @default(0) @map("other_sent")
+  creditsUsed   Int       @default(0) @map("credits_used")
+  blocked       Int       @default(0)
+  notice80At    DateTime? @map("notice80_at") @db.Timestamptz(6)
+  notice100At   DateTime? @map("notice100_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("email_usage")
+}
+
 /// Execuções das tarefas automáticas (monitorização).
 model JobRun {
   id         String    @id @db.Uuid

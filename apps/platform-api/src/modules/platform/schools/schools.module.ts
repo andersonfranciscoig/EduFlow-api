@@ -49,6 +49,10 @@ import { PrismaStorageRepository, StorageTokenVault, UploadThingUsageProbe } fro
 import { SchoolStorageController } from "./presentation/http/school-storage.controller";
 import { PaymentRequestsController } from "./presentation/http/payment-requests.controller";
 import { SchoolOwnerGuard } from "./presentation/http/school-auth";
+import { EmailInsights } from "../monitoring/application/EmailInsights";
+import { MonitoringModule } from "../monitoring/monitoring.module";
+import { EmailCredits } from "./application/EmailCredits";
+import { EmailCreditsAdminController, EmailCreditsOwnerController } from "./presentation/http/email-credits.controllers";
 import {
   SchoolLogoFilesController,
   SchoolOnboardingController,
@@ -67,6 +71,7 @@ import {
     BillingModule,
     DatabasesModule,
     VerificationModule,
+    MonitoringModule,
     // Tokens dos responsáveis dos colégios: par de chaves ES256 próprio.
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -78,8 +83,15 @@ import {
       }),
     }),
   ],
-  controllers: [SchoolOnboardingController, SchoolLogoFilesController, SchoolPortalController, SchoolsAdminController, SchoolStorageController, PaymentRequestsController],
+  controllers: [SchoolOnboardingController, SchoolLogoFilesController, SchoolPortalController, SchoolsAdminController, SchoolStorageController, PaymentRequestsController, EmailCreditsOwnerController, EmailCreditsAdminController],
   providers: [
+    {
+      // O3 · créditos de email (pacotes, pedidos com comprovativo, validação); o uso vem da telemetria
+      provide: EmailCredits,
+      inject: [PlatformPrismaService, SHARED_TOKENS.FileStorage, PLATFORM_MAILER, T.BillingTeam, ConfigService, EmailInsights],
+      useFactory: (prisma: PlatformPrismaService, storage: FileStorage, mailer: Mailer, team: BillingTeam, config: ConfigService<Env, true>, insights: EmailInsights) =>
+        new EmailCredits(prisma, storage, mailer, team, config.get("FRONTEND_URL", { infer: true }), insights),
+    },
     { provide: SHARED_TOKENS.Clock, useValue: systemClock },
     { provide: SHARED_TOKENS.IdGenerator, useValue: uuidGenerator },
     { provide: SHARED_TOKENS.PasswordHasher, useFactory: () => new BcryptPasswordHasher() },

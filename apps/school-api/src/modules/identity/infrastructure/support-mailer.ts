@@ -46,7 +46,7 @@ export class SupportMailer implements SupportNotifier {
 </table></td></tr></table></body></html>`;
 
     for (const to of input.to) {
-      await this.mailer.send({ to, subject: `${headline} · ${input.school.name}`, html, text, tags: ["eduflow-portal", "support-access"] });
+      await this.mailer.send({ to, subject: `${headline} · ${input.school.name}`, html, text, tenant: input.school.slug, tags: ["eduflow-portal", "support-access"] });
     }
   }
 }

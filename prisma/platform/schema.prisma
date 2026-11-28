@@ -125,6 +125,8 @@ model Plan {
   description  String
   monthlyPrice Int      @map("monthly_price")
   maxStudents  Int?     @map("max_students")
+  /// emails NÃO essenciais por mês (null = sem limite); os essenciais seguem sempre
+  emailQuotaMonthly Int? @map("email_quota_monthly")
   features     String[] @default([])
   active       Boolean  @default(true)
   sortOrder    Int      @default(0) @map("sort_order")
@@ -221,6 +223,7 @@ model School {
   updatedAt          DateTime     @updatedAt @map("updated_at")
 
   orders     SubscriptionOrder[]
+  emailCreditOrders EmailCreditOrder[]
   activities SchoolActivity[]
   provisioning TenantProvisioningJob?
   database     TenantDatabase?
@@ -459,6 +462,55 @@ model DatabaseServerSecret {
   updatedAt     DateTime       @default(now()) @map("updated_at")
 
   @@map("database_server_secrets")
+}
+
+/// Pacote de créditos de email que a equipa vende (O3).
+model EmailPackage {
+  id        String   @id @db.Uuid
+  name      String
+  emails    Int
+  price     Int
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @map("updated_at")
+  orders    EmailCreditOrder[]
+
+  @@map("email_packages")
+}
+
+/// Pedido de créditos de email de um colégio: pacote → comprovativo → validação da equipa (O3).
+model EmailCreditOrder {
+  id                String        @id @db.Uuid
+  number            String        @unique
+  schoolId          String        @map("school_id") @db.Uuid
+  school            School        @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "email_credit_orders_school_fkey")
+  packageId         String?       @map("package_id") @db.Uuid
+  package           EmailPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull, map: "email_credit_orders_package_fkey")
+  packageName       String        @map("package_name")
+  emails            Int
+  price             Int
+  /// AWAITING_PAYMENT | PROOF_SUBMITTED | PAID | CANCELLED
+  status            String        @default("AWAITING_PAYMENT")
+  bankName          String?       @map("bank_name")
+  bankIban          String?       @map("bank_iban")
+  transactionNumber String?       @map("transaction_number")
+  proofKind         String?       @map("proof_kind")
+  proofPaidOn       DateTime?     @map("proof_paid_on") @db.Date
+  proofKey          String?       @map("proof_key")
+  proofFileName     String?       @map("proof_file_name")
+  proofMimeType     String?       @map("proof_mime_type")
+  proofSubmittedAt  DateTime?     @map("proof_submitted_at")
+  rejectionReason   String?       @map("rejection_reason")
+  reviewedById      String?       @map("reviewed_by_id") @db.Uuid
+  reviewedByName    String?       @map("reviewed_by_name")
+  paidAt            DateTime?     @map("paid_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @default(now()) @map("updated_at")
+
+  @@index([schoolId, createdAt(sort: Desc)], map: "email_credit_orders_school_idx")
+  @@index([status], map: "email_credit_orders_status_idx")
+  @@map("email_credit_orders")
 }
 
 /// A BD de telemetria (uma linha): estado, esquema aplicado e os URLs SELADOS de cada serviço.
