@@ -1,4 +1,4 @@
-import { Injectable, Logger, Module, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
+import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { NextFunction, Request, Response } from "express";
 import { PrismaClient as TenantClient } from ".prisma/tenant-client";
@@ -9,7 +9,6 @@ import type { TenantRequest } from "../tenancy/tenant-context";
 import { TenantDirectory } from "../tenancy/tenant-directory";
 
 type Traced = TenantRequest & { schoolUser?: { id: string; fullName?: string | null; role?: string | null }; family?: { account: { id: string; fullName: string; kind: string } } };
-/** de quanto em quanto tempo se volta a ler o URL selado (mudou no painel, esquema novo, senha nova) */
 /** de quanto em quanto tempo se relê o estado da BD de telemetria (o URL muda ao voltar a preparar) */
 const RECHECK_MS = Number(process.env.TELEMETRY_RECHECK_MS ?? 60_000);
 
@@ -44,7 +43,8 @@ export class SchoolTelemetry implements OnApplicationBootstrap, OnModuleDestroy 
     await this.client?.$disconnect().catch(() => undefined);
   }
 
-  private async executor() {
+  /** A ligação de inserção à BD de telemetria (null enquanto não estiver pronta). Também usada pelos retratos. */
+  async executor() {
     if (Date.now() - this.checkedAt > RECHECK_MS || !this.client) {
       this.checkedAt = Date.now();
       try {
@@ -82,6 +82,3 @@ export class SchoolTelemetry implements OnApplicationBootstrap, OnModuleDestroy 
     next();
   };
 }
-
-@Module({ providers: [SchoolTelemetry], exports: [SchoolTelemetry] })
-export class SchoolTelemetryModule {}
