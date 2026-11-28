@@ -64,6 +64,8 @@ export PROVISIONER_DATABASE_URL="$PROV_URL"
 export TENANT_CREDENTIALS_PUBLIC_KEY_FILE="$S/provisioner/tenant-credentials.pub"
 export SERVER_CREDENTIALS_PRIVATE_KEY_FILE="$S/provisioner/server-credentials.key"
 export BACKUP_KEY_FILE="$S/provisioner/backup.key"
+# telemetria (Monitorização): sela o URL de leitura para o painel (a privada só no platform-api)
+export TELEMETRY_PANEL_PUBLIC_KEY_FILE="$S/provisioner/telemetry-panel.pub"
 # cópias numa pasta local (o UploadThing com ficheiros privados exige plano pago)
 export BACKUP_STORAGE=local
 export BACKUP_LOCAL_DIR="$S/backups"
