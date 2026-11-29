@@ -224,6 +224,7 @@ model School {
 
   orders     SubscriptionOrder[]
   emailCreditOrders EmailCreditOrder[]
+  partnerContracts  PartnerContract[]
   activities SchoolActivity[]
   provisioning TenantProvisioningJob?
   database     TenantDatabase?
@@ -774,11 +775,100 @@ model SubscriptionOrder {
   proofRejectionReason String?   @map("proof_rejection_reason")
 
   paidAt    DateTime? @map("paid_at")
+  /// fatura de um contrato de parceiro (null = subscrição normal)
+  partnerContractId String? @map("partner_contract_id") @db.Uuid
+  /// linhas em USD, taxa de câmbio e total em USD (só nas faturas de parceiros)
+  partnerDetails    Json?   @map("partner_details")
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
 
   @@index([schoolId, createdAt(sort: Desc)])
   @@map("subscription_orders")
+}
+
+/// Câmbio definido pela equipa (Kz por 1 USD); o mais recente vale para as faturas novas dos parceiros.
+model ExchangeRate {
+  id        String   @id @db.Uuid
+  currency  String   @default("USD")
+  rate      Float
+  setByName String?  @map("set_by_name")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([currency, createdAt(sort: Desc)], map: "exchange_rates_currency_idx")
+  @@map("exchange_rates")
+}
+
+/// Serviço de infraestrutura que se pode pôr num contrato de parceiro.
+model PartnerService {
+  id          String                    @id @db.Uuid
+  code        String                    @unique
+  name        String
+  description String                    @default("")
+  active      Boolean                   @default(true)
+  sortOrder   Int                       @default(0) @map("sort_order")
+  createdAt   DateTime                  @default(now()) @map("created_at")
+  updatedAt   DateTime                  @default(now()) @map("updated_at")
+  contracts   PartnerContractService[]
+
+  @@map("partner_services")
+}
+
+/// Contrato de parceiro de um colégio (um ativo de cada vez).
+model PartnerContract {
+  id            String                   @id @db.Uuid
+  schoolId      String                   @map("school_id") @db.Uuid
+  school        School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade, map: "partner_contracts_school_fkey")
+  /// ACTIVE | ENDED
+  status        String                   @default("ACTIVE")
+  cycleMonths   Int                      @default(1) @map("cycle_months")
+  startsOn      DateTime                 @map("starts_on") @db.Date
+  endsOn        DateTime?                @map("ends_on") @db.Date
+  notes         String?
+  createdByName String?                  @map("created_by_name")
+  endedAt       DateTime?                @map("ended_at")
+  endedByName   String?                  @map("ended_by_name")
+  endReason     String?                  @map("end_reason")
+  /// TEAM (a equipa encerrou) | SCHOOL (o colégio passou a cliente normal)
+  endedByKind   String?                  @map("ended_by_kind")
+  /// o colégio pediu a renovação do contrato (a equipa aprova)
+  renewalRequestedAt DateTime?           @map("renewal_requested_at")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  updatedAt     DateTime                 @default(now()) @map("updated_at")
+  services      PartnerContractService[]
+
+  @@map("partner_contracts")
+}
+
+/// Convite a um colégio novo para ser parceiro (link de uso único).
+model PartnerInvite {
+  id               String    @id @db.Uuid
+  email            String
+  schoolName       String?   @map("school_name")
+  tokenHash        String    @unique(map: "partner_invites_token_key") @map("token_hash")
+  /// PENDING | ACCEPTED | REVOKED
+  status           String    @default("PENDING")
+  cycleMonths      Int       @map("cycle_months")
+  endsOn           DateTime? @map("ends_on") @db.Date
+  notes            String?
+  services         Json
+  expiresAt        DateTime  @map("expires_at")
+  createdByName    String?   @map("created_by_name")
+  acceptedSchoolId String?   @map("accepted_school_id") @db.Uuid
+  acceptedAt       DateTime? @map("accepted_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@map("partner_invites")
+}
+
+model PartnerContractService {
+  contractId String          @map("contract_id") @db.Uuid
+  contract   PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade, map: "partner_contract_services_contract_fkey")
+  serviceId  String          @map("service_id") @db.Uuid
+  service    PartnerService  @relation(fields: [serviceId], references: [id], map: "partner_contract_services_service_fkey")
+  usdMonthly Float           @map("usd_monthly")
+
+  @@id([contractId, serviceId])
+  @@map("partner_contract_services")
 }
 
 /// Histórico do colégio (eventos de domínio do agregado School).

@@ -4,7 +4,7 @@ import { fail, ok, type Result } from "../../../../../../../libs/kernel/src/doma
 import type { EmailVerificationService } from "../../verification/application/EmailVerificationService";
 import type { VerificationError } from "../../verification/domain/errors";
 import { schoolError, type SchoolError } from "../domain/errors";
-import { School } from "../domain/School";
+import { type NewOrder, type PaymentInstructions, School } from "../domain/School";
 import {
   CORPORATE_EMAIL_DEADLINE_DAYS,
   isPersonalEmail,
@@ -135,6 +135,41 @@ export class SchoolOnboarding {
       now,
     });
 
+    await this.schools.save(school);
+    return ok({ schoolId: school.id, ...(await this.tokens.issue(school.id)) });
+  }
+
+  /**
+   * PARCEIROS: registo por convite. O link do convite prova o email (sem código); o colégio nasce já
+   * validado, com a 1.ª fatura do contrato por pagar (transferência/depósito). Pago, fica ativo.
+   */
+  async registerInvited(input: {
+    owner: { name: string; email: string; password: string };
+    school: SchoolData;
+    order: NewOrder;
+    instructions: PaymentInstructions;
+  }): Promise<Result<{ schoolId: string; accessToken: string; expiresIn: number }, Err | DomainError>> {
+    const owner = validateOwner(input.owner);
+    if (!owner.ok) return owner;
+    const data = validateSchoolData(input.school, this.settings.defaultPhoneCountryCode);
+    if (!data.ok) return data;
+    if (await this.schools.ownerEmailExists(owner.value.email)) return fail(schoolError("EMAIL_TAKEN", "Já existe um colégio registado com este email."));
+    if (await this.schools.nifExists(data.value.nif)) return fail(schoolError("NIF_TAKEN", "Já existe um colégio registado com este NIF."));
+    const now = this.clock.now();
+    const base = slugify(data.value.name);
+    let slug = base;
+    for (let n = 2; await this.schools.slugExists(slug); n++) slug = `${base}-${n}`;
+    const school = School.register({
+      id: this.ids.next(),
+      slug,
+      data: data.value,
+      owner: owner.value,
+      ownerPasswordHash: await this.hasher.hash(input.owner.password),
+      order: input.order,
+      now,
+    });
+    const approved = school.approve(input.instructions, null, now);
+    if (!approved.ok) return approved;
     await this.schools.save(school);
     return ok({ schoolId: school.id, ...(await this.tokens.issue(school.id)) });
   }

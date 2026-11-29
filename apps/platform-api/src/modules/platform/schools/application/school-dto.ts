@@ -26,6 +26,8 @@ function orderDto(o: SubscriptionOrder) {
     number: o.number,
     kind: o.kind,
     plan: { id: o.planId, name: o.planName, monthlyPrice: o.planMonthlyPrice },
+    /** fatura de parceiro: serviços em USD, taxa de câmbio e total em USD (o total em Kz é o `total`) */
+    partner: o.partner ?? null,
     cycle: o.cycle,
     cycleLabel: cycleLabel(o.cycle, o.months),
     months: o.months,
