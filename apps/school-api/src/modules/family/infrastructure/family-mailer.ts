@@ -85,6 +85,21 @@ export class EmailFamilyMailer implements FamilyMailer {
     await this.mailer.send({ to: input.to, subject: `Já tem conta na área da família · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tenant: input.school.slug, tags: ["eduflow-portal", "family-exists"] });
   }
 
+  async useStaffAccount(input: Parameters<FamilyMailer["useStaffAccount"]>[0]) {
+    const firstName = input.to.name.split(" ")[0];
+    const url = this.portalUrlTemplate.replace("{slug}", input.school.slug);
+    const lines = [
+      "Este email é o da sua conta de funcionário do colégio: tem uma só conta para tudo.",
+      "Entre na área da equipa com o seu email e senha e, no menu, escolha “Mudar de perfil” para abrir a área da família (como encarregado de educação ou como aluno). Se ainda não tem esse perfil, pode criá-lo aí.",
+      "Se se esqueceu da senha, recupere-a na entrada da área da equipa.",
+    ];
+    const text = [`Olá, ${firstName}.`, "", ...lines.flatMap((l) => [l, ""]), `Área da equipa: ${url}`, "", `EduFlow · ${input.school.name}`].join("\n");
+    const body = `<p style="margin:0 0 12px;font-size:20px;font-weight:600">Olá, ${escapeHtml(firstName)}.</p>${lines
+      .map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#235347">${escapeHtml(l)}</p>`)
+      .join("")}`;
+    await this.mailer.send({ to: input.to, subject: `Use a sua conta de funcionário · ${input.school.name}`, html: frame(escapeHtml(input.school.name), body, url), text, tenant: input.school.slug, tags: ["eduflow-portal", "family-use-staff"] });
+  }
+
   async handoverInvite(input: Parameters<FamilyMailer["handoverInvite"]>[0]) {
     const firstName = input.to.name.split(" ")[0];
     const url = `${this.portalUrlTemplate.replace("{slug}", input.school.slug)}/familia/criar-conta?tipo=aluno&email=${encodeURIComponent(input.to.email)}`;

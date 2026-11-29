@@ -183,6 +183,9 @@ function fixedRule(scope: "STUDENT" | "GUARDIAN", key: string, v: Value, data: E
   }
 }
 
+/** O n.º do BI como a BD o compara (sem espaços, pontos nem hífenes; maiúsculas); null se vazio. */
+export const normalizedIdNumber = (v: unknown): string | null => (typeof v === "string" ? v.replace(/[\s.-]/g, "").toUpperCase() || null : null);
+
 /** O campo fixo aparece? (showWhen: só com um valor de outro campo fixo) */
 const fixedVisible = (f: SnapshotFixedField, data: Entry) => !f.showWhen || f.showWhen.values.includes(conditionText(data[f.showWhen.key]) ?? "");
 

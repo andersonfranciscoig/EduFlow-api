@@ -25,6 +25,8 @@ const hashCode = (accountId: string, purpose: CodePurpose, code: string) => hash
 const windowStart = (now: Date) => new Date(now.getTime() - OTP_POLICY.WINDOW_MS);
 const blockError = (block: OtpBlock) => familyError(block.reason === "COOLDOWN" ? "EMAIL_CODE_COOLDOWN" : "EMAIL_CODE_LIMIT", otpBlockMessage(block), otpBlockMeta(block));
 const invalidCredentials = () => familyError("INVALID_CREDENTIALS", "Email ou senha incorretos.");
+const linkedToStaff = () =>
+  familyError("LINKED_TO_STAFF", "Esta conta está ligada à sua conta de funcionário. Entre pela área da equipa e, no menu, escolha “Mudar de perfil”.");
 
 export interface ClientInfo {
   ip: string | null;
@@ -96,7 +98,8 @@ export class FamilyAuth {
     return ok(undefined);
   }
 
-  private async openSession(repo: FamilyRepository, school: School, account: FamilyAccountRow, client: ClientInfo) {
+  /** Abre a sessão da família (também ao mudar de perfil a partir da área da equipa). */
+  async openSession(repo: FamilyRepository, school: School, account: FamilyAccountRow, client: ClientInfo) {
     const now = this.clock.now();
     const sessionId = this.ids.next();
     await repo.openSession({ id: sessionId, accountId: account.id, ip: client.ip, userAgent: client.userAgent?.slice(0, 300) ?? null, now, expiresAt: new Date(now.getTime() + SESSION_HOURS * 3_600_000) });
@@ -140,6 +143,16 @@ export class FamilyAuth {
 
     const now = this.clock.now();
     const existing = await repo.byEmail(email.value.value);
+    // conta única: quem já é da equipa cria o perfil de família lá dentro (a resposta é a mesma)
+    const staff = existing?.userId ? null : await repo.staffByEmail(email.value.value);
+    if (staff || existing?.staffActive) {
+      try {
+        await this.mailer.useStaffAccount({ to: { email: email.value.value, name: staff?.fullName ?? existing!.fullName }, school });
+      } catch {
+        /* o aviso não é essencial */
+      }
+      return ok({ destination: maskEmail(email.value.value) });
+    }
     if (existing && existing.status !== "PENDING") {
       // já tem conta: avisa por email, mas a resposta é igual (não revela quem tem conta)
       try {
@@ -208,6 +221,7 @@ export class FamilyAuth {
       return fail(invalidCredentials());
     }
     if (account.status === "SUSPENDED") return fail(familyError("ACCOUNT_SUSPENDED", "Esta conta está suspensa. Fale com a secretaria do colégio."));
+    if (account.staffActive) return fail(linkedToStaff());
     if (account.status === "PENDING") {
       const sent = await this.sendCode(repo, school, account, "ACTIVATION", true);
       return sent.ok ? ok({ step: "ACTIVATE", destination: sent.value }) : sent;
@@ -226,6 +240,7 @@ export class FamilyAuth {
   async verifyLogin(repo: FamilyRepository, school: School, input: { challengeToken: string; code: string }, client: ClientInfo) {
     const account = await this.fromChallenge(repo, school, input.challengeToken);
     if (!account) return fail(familyError("INVALID_CHALLENGE", "O pedido expirou. Entre de novo."));
+    if (account.staffActive) return fail(linkedToStaff());
     const checked = await this.checkCode(repo, account, "LOGIN", input.code);
     if (!checked.ok) return checked;
     return ok(await this.openSession(repo, school, account, client));
@@ -243,13 +258,22 @@ export class FamilyAuth {
   async recover(repo: FamilyRepository, school: School, input: { email: string }) {
     const account = await repo.byEmail(input.email.trim().toLowerCase());
     if (!account || account.status !== "ACTIVE") return ok({ destination: null as string | null });
+    // a senha da conta ligada é a da equipa (recupera-se lá)
+    if (account.staffActive) {
+      try {
+        await this.mailer.useStaffAccount({ to: { email: account.email, name: account.fullName }, school });
+      } catch {
+        /* o aviso não é essencial */
+      }
+      return ok({ destination: maskEmail(account.email) as string | null });
+    }
     const sent = await this.sendCode(repo, school, account, "RECOVERY");
     return sent.ok ? ok({ destination: sent.value as string | null }) : sent;
   }
 
   async resetPassword(repo: FamilyRepository, input: { email: string; code: string; password: string }) {
     const account = await repo.byEmail(input.email.trim().toLowerCase());
-    if (!account || account.status !== "ACTIVE") return fail(familyError("EMAIL_CODE_EXPIRED", "Este código já não é válido. Peça um novo."));
+    if (!account || account.status !== "ACTIVE" || account.staffActive) return fail(familyError("EMAIL_CODE_EXPIRED", "Este código já não é válido. Peça um novo."));
     const password = PlainPassword.create(input.password);
     if (!password.ok) return fail(familyError("INVALID_INPUT", password.error.message));
     const checked = await this.checkCode(repo, account, "RECOVERY", input.code);

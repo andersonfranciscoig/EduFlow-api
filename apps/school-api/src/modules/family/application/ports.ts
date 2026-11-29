@@ -15,6 +15,10 @@ export interface FamilyAccountRow {
   lockedUntil: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
+  /** conta única: a conta de funcionário da mesma pessoa */
+  userId: string | null;
+  /** essa conta está ativa → entra-se pela área da equipa (a senha da família não serve) */
+  staffActive: boolean;
 }
 
 export interface FamilyCodeRow {
@@ -46,7 +50,22 @@ export interface LinkedStudent {
 export interface FamilyRepository {
   byEmail(email: string): Promise<FamilyAccountRow | null>;
   byId(id: string): Promise<FamilyAccountRow | null>;
-  create(input: { id: string; email: string; fullName: string; phone: string | null; passwordHash: string; kind: AccountKind; birthDate: string | null; now: Date }): Promise<void>;
+  /** O perfil de família ligado a esta conta de funcionário. */
+  byUser(userId: string): Promise<FamilyAccountRow | null>;
+  create(input: { id: string; email: string; fullName: string; phone: string | null; passwordHash: string; kind: AccountKind; birthDate: string | null; now: Date; userId?: string; status?: FamilyStatus }): Promise<void>;
+  /** Liga a conta de família à de funcionário (só se nenhuma das duas já estiver ligada). */
+  linkUser(accountId: string, userId: string, now: Date): Promise<boolean>;
+  /** O email da conta de equipa (o perfil de família usa o mesmo). */
+  staffEmail(userId: string): Promise<string | null>;
+  /** A conta de funcionário ativa com este email (para não criar uma segunda conta à mesma pessoa). */
+  staffByEmail(email: string): Promise<{ id: string; fullName: string } | null>;
+  /**
+   * Uma conta de família ainda por ligar que é da mesma pessoa que esta conta de equipa: o mesmo email,
+   * ou o mesmo n.º do BI (o do funcionário = o do aluno titular ou o do encarregado dessa conta).
+   */
+  samePersonAccount(userId: string): Promise<FamilyAccountRow | null>;
+  /** Os dados pessoais do funcionário ligado a esta conta de equipa (ficha do RH), se houver. */
+  employeeOfUser(userId: string): Promise<{ fullName: string; email: string | null; phone: string | null; personal: Record<string, unknown> } | null>;
   update(id: string, set: Partial<Pick<FamilyAccountRow, "fullName" | "phone" | "passwordHash" | "kind" | "birthDate" | "status"| "failedLogins" | "lockedUntil" | "lastLoginAt">> & { activatedAt?: Date; now: Date }): Promise<void>;
   saveCode(code: FamilyCodeRow): Promise<void>;
   latestCode(accountId: string, purpose: CodePurpose): Promise<FamilyCodeRow | null>;
@@ -101,6 +120,8 @@ export interface FamilyMailer {
   sendCode(input: { to: { email: string; name: string }; school: { name: string; slug: string }; purpose: CodePurpose; code: string; validMinutes: number }): Promise<void>;
   /** Alguém tentou criar conta com um email que já tem conta. */
   alreadyRegistered(input: { to: { email: string; name: string }; school: { name: string; slug: string } }): Promise<void>;
+  /** Quem é da equipa entra pela área da equipa e muda de perfil (conta única). */
+  useStaffAccount(input: { to: { email: string; name: string }; school: { name: string; slug: string } }): Promise<void>;
   /** O encarregado convida o aluno que fez 18 anos a gerir a própria conta. */
   handoverInvite(input: { to: { email: string; name: string }; school: { name: string; slug: string }; guardianName: string }): Promise<void>;
 }

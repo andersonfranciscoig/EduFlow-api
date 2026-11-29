@@ -6,6 +6,7 @@ import type {
   EmployeeListRow,
   EmployeeRepository,
   EmployeeRow,
+  SaveOutcome,
   StepPatch,
   Transition,
   TransitionOutcome,
@@ -157,7 +158,35 @@ export class PrismaEmployeeRepository implements EmployeeRepository {
     }
   }
 
-  async saveStep(id: string, expectedRevision: number, allowed: EmployeeStatus[], p: StepPatch) {
+  async idNumberHolder(idNumber: string, excludeId: string) {
+    const [r] = await this.db.$queryRaw<{ id: string; number: number | null; full_name: string }[]>`
+      SELECT id, number, full_name FROM employees
+       WHERE id_number = ${idNumber} AND id <> ${excludeId}::uuid AND status NOT IN ('REJECTED', 'TERMINATED') LIMIT 1`;
+    return r ? { id: r.id, number: r.number, fullName: r.full_name } : null;
+  }
+
+  async personByIdNumber(idNumber: string, today: string) {
+    const [s] = await this.db.$queryRaw<{ number: number | null; full_name: string; birth_date: Date; gender: string | null; data: Record<string, unknown> }[]>`
+      SELECT number, full_name, birth_date, gender, data FROM students
+       WHERE id_number = ${idNumber} AND birth_date <= (${today}::date - interval '18 years') LIMIT 1`;
+    if (s) return { kind: "STUDENT" as const, number: s.number, fullName: s.full_name, data: { ...s.data, fullName: s.full_name, birthDate: s.birth_date.toISOString().slice(0, 10), ...(s.gender ? { gender: s.gender } : {}) } };
+    const [g] = await this.db.$queryRaw<{ full_name: string; email: string | null; phone: string | null; data: Record<string, unknown> }[]>`
+      SELECT full_name, email, phone, data FROM guardians WHERE id_number = ${idNumber} ORDER BY updated_at DESC LIMIT 1`;
+    if (g) return { kind: "GUARDIAN" as const, number: null, fullName: g.full_name, data: { ...g.data, fullName: g.full_name, ...(g.email ? { email: g.email } : {}), ...(g.phone ? { phone: g.phone } : {}) } };
+    return null;
+  }
+
+  async saveStep(id: string, expectedRevision: number, allowed: EmployeeStatus[], p: StepPatch): Promise<SaveOutcome> {
+    try {
+      return await this.saveStep_(id, expectedRevision, allowed, p);
+    } catch (e) {
+      // dois cadastros com o mesmo BI gravados ao mesmo tempo: o índice único recusa o segundo
+      if (isUnique(e)) return { ok: false, reason: "id_number" };
+      throw e;
+    }
+  }
+
+  private async saveStep_(id: string, expectedRevision: number, allowed: EmployeeStatus[], p: StepPatch) {
     return this.db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ status: string; revision: number; sections: unknown }[]>`SELECT "status", "revision", "sections" FROM "employees" WHERE "id" = ${id}::uuid FOR UPDATE`;
       const cur = rows[0];

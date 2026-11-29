@@ -30,6 +30,7 @@ export type AdmissionErrorCode =
   | "STALE"
   | "INCOMPLETE"
   | "DUPLICATE_APPLICATION"
+  | "DUPLICATE_ID_NUMBER"
   | "FILE_NOT_FOUND"
   | "INVALID_FILE"
   | "PAYMENT_PENDING"

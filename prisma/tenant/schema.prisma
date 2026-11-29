@@ -82,6 +82,8 @@ model SchoolUser {
   permissions SchoolUserPermission[]
   /// o funcionário a quem pertence esta conta (ex.: professor)
   employee    Employee?
+  /// o perfil de família (encarregado ou aluno maior) da mesma pessoa — conta única
+  familyAccount FamilyAccount?
 
   @@map("school_users")
 }
@@ -1339,6 +1341,9 @@ model FamilyAccount {
   activatedAt  DateTime?       @map("activated_at")
   createdAt    DateTime        @map("created_at")
   updatedAt    DateTime        @map("updated_at")
+  /// conta única: a conta de funcionário da mesma pessoa (entra por lá e muda de perfil)
+  userId       String?         @unique @map("user_id") @db.Uuid
+  user         SchoolUser?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   codes        FamilyCode[]
   sessions     FamilySession[]
   guardian     Guardian?

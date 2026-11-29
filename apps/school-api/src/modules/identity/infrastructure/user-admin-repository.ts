@@ -76,6 +76,19 @@ export class PrismaUserAdminRepository implements UserAdminRepository {
             },
           });
         }
+        // conta única: a conta de família que já existe da mesma pessoa (mesmo email, ou o mesmo BI do
+        // funcionário como aluno titular/encarregado) fica ligada a esta — não se cria uma segunda pessoa
+        await tx.$executeRaw`
+          UPDATE family_accounts SET user_id = ${input.id}::uuid, updated_at = ${input.now}
+           WHERE id = (
+             SELECT f.id FROM family_accounts f
+              WHERE f.user_id IS NULL
+                AND (lower(f.email) = lower(${input.email})
+                     OR EXISTS (SELECT 1 FROM employees e
+                                 WHERE e.id = ${input.employeeId ?? null}::uuid AND e.id_number IS NOT NULL
+                                   AND (EXISTS (SELECT 1 FROM students s WHERE s.account_id = f.id AND s.id_number = e.id_number)
+                                        OR EXISTS (SELECT 1 FROM guardians g WHERE g.account_id = f.id AND g.id_number = e.id_number))))
+              ORDER BY (lower(f.email) = lower(${input.email})) DESC, f.created_at LIMIT 1)`;
         return tx.schoolUser.findUniqueOrThrow({ where: { id: input.id }, select: SELECT });
       });
       return { ok: true as const, value: toRow(row) };

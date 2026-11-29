@@ -7,8 +7,11 @@ import { notifyFamily } from "./family-notify";
 
 const toDate = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00Z`) : null);
 
-type AccountSel = Prisma.FamilyAccountGetPayload<object>;
+const WITH_USER = { user: { select: { status: true } } } as const;
+type AccountSel = Prisma.FamilyAccountGetPayload<{ include: typeof WITH_USER }>;
 const toAccount = (a: AccountSel): FamilyAccountRow => ({
+  userId: a.userId,
+  staffActive: a.user?.status === "ACTIVE",
   id: a.id,
   email: a.email,
   fullName: a.fullName,
@@ -28,12 +31,17 @@ export class PrismaFamilyRepository implements FamilyRepository {
   constructor(private readonly db: PrismaClient) {}
 
   async byEmail(email: string) {
-    const a = await this.db.familyAccount.findUnique({ where: { email } });
+    const a = await this.db.familyAccount.findUnique({ where: { email }, include: WITH_USER });
     return a ? toAccount(a) : null;
   }
 
   async byId(id: string) {
-    const a = await this.db.familyAccount.findUnique({ where: { id } });
+    const a = await this.db.familyAccount.findUnique({ where: { id }, include: WITH_USER });
+    return a ? toAccount(a) : null;
+  }
+
+  async byUser(userId: string) {
+    const a = await this.db.familyAccount.findUnique({ where: { userId }, include: WITH_USER });
     return a ? toAccount(a) : null;
   }
 
@@ -47,11 +55,48 @@ export class PrismaFamilyRepository implements FamilyRepository {
         passwordHash: input.passwordHash,
         kind: input.kind,
         birthDate: toDate(input.birthDate),
-        status: "PENDING",
+        status: input.status ?? "PENDING",
+        userId: input.userId ?? null,
+        ...(input.status === "ACTIVE" ? { activatedAt: input.now } : {}),
         createdAt: input.now,
         updatedAt: input.now,
       },
     });
+  }
+
+  async linkUser(accountId: string, userId: string, now: Date) {
+    const n = await this.db.$executeRaw`
+      UPDATE family_accounts SET user_id = ${userId}::uuid, updated_at = ${now}
+       WHERE id = ${accountId}::uuid AND user_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM family_accounts x WHERE x.user_id = ${userId}::uuid)`;
+    return n === 1;
+  }
+
+  async staffEmail(userId: string) {
+    return (await this.db.schoolUser.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? null;
+  }
+
+  async staffByEmail(email: string) {
+    const u = await this.db.schoolUser.findFirst({ where: { email: { equals: email, mode: "insensitive" }, status: "ACTIVE" }, select: { id: true, fullName: true } });
+    return u ?? null;
+  }
+
+  async samePersonAccount(userId: string) {
+    const [r] = await this.db.$queryRaw<{ id: string }[]>`
+      SELECT f.id FROM family_accounts f, school_users u
+       WHERE u.id = ${userId}::uuid AND f.user_id IS NULL
+         AND (lower(f.email) = lower(u.email)
+              OR EXISTS (SELECT 1 FROM employees e
+                          WHERE e.user_id = u.id AND e.id_number IS NOT NULL
+                            AND (EXISTS (SELECT 1 FROM students s WHERE s.account_id = f.id AND s.id_number = e.id_number)
+                                 OR EXISTS (SELECT 1 FROM guardians g WHERE g.account_id = f.id AND g.id_number = e.id_number))))
+       ORDER BY (lower(f.email) = lower(u.email)) DESC, f.created_at LIMIT 1`;
+    return r ? this.byId(r.id) : null;
+  }
+
+  async employeeOfUser(userId: string) {
+    const e = await this.db.employee.findUnique({ where: { userId }, select: { fullName: true, email: true, phone: true, personal: true } });
+    return e ? { fullName: e.fullName, email: e.email, phone: e.phone, personal: (e.personal ?? {}) as Record<string, unknown> } : null;
   }
 
   async update(id: string, set: Parameters<FamilyRepository["update"]>[1]) {

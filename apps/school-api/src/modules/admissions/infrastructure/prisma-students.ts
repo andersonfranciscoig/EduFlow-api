@@ -194,6 +194,12 @@ export class PrismaStudentsRepository implements StudentsRepository {
     });
   }
 
+  async idNumberHolder(idNumber: string, excludeId: string) {
+    const [r] = await this.db.$queryRaw<{ id: string; number: number | null; full_name: string }[]>`
+      SELECT id, number, full_name FROM students WHERE id_number = ${idNumber} AND id <> ${excludeId}::uuid LIMIT 1`;
+    return r ? { id: r.id, number: r.number, fullName: r.full_name } : null;
+  }
+
   async file(studentId: string, fileId: string) {
     const [f] = await this.db.$queryRaw<{ storage_key: string; mime_type: string; file_name: string }[]>`
       SELECT f.storage_key, f.mime_type, f.file_name FROM application_files f JOIN applications a ON a.id = f.application_id

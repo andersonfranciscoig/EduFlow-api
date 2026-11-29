@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from ".prisma/tenant-client";
 import type { ApplicationStatus, Entry, Shift, StepKey } from "../domain/applications";
-import { formatApplicationNumber } from "../domain/applications";
+import { formatApplicationNumber, normalizedIdNumber } from "../domain/applications";
 import type { ProcessType } from "../domain/settings";
 import type { ApplicationFileRow, ApplicationRow, ApplicationsRepository, DecisionRow, OpenYear, StaffFilters, SubmitInput, SubmitOutcome } from "../application/applications-ports";
 import { type NotificationKind, notifyFamily } from "../../family/infrastructure/family-notify";
@@ -258,10 +258,19 @@ export class PrismaApplicationsRepository implements ApplicationsRepository {
         } else if (input.accountKind === "STUDENT") {
           studentId = (await tx.student.findUnique({ where: { accountId: input.accountId }, select: { id: true } }))?.id ?? null;
         } else if (guardianId) {
-          const known = await tx.student.findFirst({
-            where: { birthDate: birth, fullName: { equals: input.student.fullName, mode: "insensitive" }, guardians: { some: { guardianId } } },
-            select: { id: true },
-          });
+          // um educando já conhecido: pelo BI (único) ou, sem BI, pelo nome e data de nascimento
+          const idNumber = normalizedIdNumber(input.student.data.idNumber);
+          const [byId] = idNumber
+            ? await tx.$queryRaw<{ id: string }[]>`
+                SELECT s.id FROM students s JOIN student_guardians sg ON sg.student_id = s.id
+                 WHERE s.id_number = ${idNumber} AND sg.guardian_id = ${guardianId}::uuid LIMIT 1`
+            : [];
+          const known =
+            byId ??
+            (await tx.student.findFirst({
+              where: { birthDate: birth, fullName: { equals: input.student.fullName, mode: "insensitive" }, guardians: { some: { guardianId } } },
+              select: { id: true },
+            }));
           studentId = known?.id ?? null;
         }
         if (studentId) {
@@ -330,8 +339,38 @@ export class PrismaApplicationsRepository implements ApplicationsRepository {
     } catch (e) {
       if (e instanceof Stale) return { ok: false, reason: "STALE" };
       if (e instanceof Duplicate) return { ok: false, reason: "DUPLICATE", number: e.number };
+      // o n.º do BI já é de outro aluno (índice único)
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { ok: false, reason: "ID_NUMBER" };
       throw e;
     }
+  }
+
+  async idNumberTaken(idNumber: string, accountId: string, studentId: string | null) {
+    const [r] = await this.db.$queryRaw<{ taken: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM students s
+         WHERE s.id_number = ${idNumber}
+           AND s.id IS DISTINCT FROM ${studentId}::uuid
+           AND s.account_id IS DISTINCT FROM ${accountId}::uuid
+           AND NOT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+                            WHERE sg.student_id = s.id AND g.account_id = ${accountId}::uuid)
+      ) AS taken`;
+    return !!r?.taken;
+  }
+
+  async idNumberOfStaff(idNumber: string, userId: string | null) {
+    const [r] = await this.db.$queryRaw<{ staff: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM employees e JOIN school_users u ON u.id = e.user_id
+         WHERE e.id_number = ${idNumber} AND e.status NOT IN ('REJECTED', 'TERMINATED') AND u.status <> 'SUSPENDED'
+           AND e.user_id IS DISTINCT FROM ${userId}::uuid
+      ) AS staff`;
+    return !!r?.staff;
+  }
+
+  async staffPersonal(userId: string) {
+    const e = await this.db.employee.findUnique({ where: { userId }, select: { personal: true } });
+    return e ? ((e.personal ?? {}) as Entry) : null;
   }
 
   async yearOffer(id: string): Promise<OpenYear | null> {

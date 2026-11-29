@@ -24,7 +24,12 @@ export type FamilyErrorCode =
   | "EMAIL_NOT_SENT"
   | "INVALID_CHALLENGE"
   | "STUDENT_NOT_FOUND"
-  | "UNDER_AGE";
+  | "UNDER_AGE"
+  // conta única (funcionário + família)
+  | "LINKED_TO_STAFF"
+  | "PROFILE_EXISTS"
+  | "PROFILE_NOT_FOUND"
+  | "FORBIDDEN";
 export type FamilyError = DomainError<FamilyErrorCode>;
 export const familyError = (code: FamilyErrorCode, message: string, meta?: Record<string, unknown>): FamilyError => new DomainError(code, message, meta);
 

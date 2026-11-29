@@ -51,6 +51,8 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 export type Editor = { kind: "applicant" } | { kind: "hr"; actor: HrActor };
 
 const minutes = (n: number) => n * 60_000;
+/** Os dados pessoais com a mesma chave na ficha do aluno/encarregado e na ficha de funcionário. */
+const PERSON_KEYS = ["fullName", "gender", "birthDate", "nationality", "birthplace", "idNumber", "idIssuedOn", "idExpiresOn", "nif", "phone", "email", "province", "municipality", "neighborhood", "address"] as const;
 const maskEmail = (email: string) => {
   const [user, domain] = email.split("@");
   return `${user.slice(0, 2)}${"•".repeat(Math.max(2, Math.min(6, user.length - 2)))}@${domain}`;
@@ -263,10 +265,34 @@ export class Employees {
     const now = this.clock.now();
     const patch: Omit<StepPatch, "completedSteps" | "lastStep" | "progress"> = { now };
     let errors: Errors = {};
+    let match: { kind: "STUDENT" | "GUARDIAN"; label: string; fullName: string; data: Record<string, unknown> } | null = null;
     if (key === "personal") {
       const r = checkPersonal(form, input.values, strict, ctx);
       patch.personal = r.value;
       errors = r.errors;
+      // o n.º do BI é único: um que já é de outro funcionário não se grava (fica o erro no campo)
+      const idNumber = typeof r.value.idNumber === "string" && !errors.idNumber ? r.value.idNumber : null;
+      const holder = idNumber ? await repo.idNumberHolder(idNumber, e.id) : null;
+      // a mesma pessoa já é aluno maior ou encarregado: o RH pode aproveitar os dados (nunca o próprio candidato)
+      if (!holder && idNumber && editor.kind === "hr") {
+        const today = new Date(now.getTime() + 60 * 60_000).toISOString().slice(0, 10);
+        const person = await repo.personByIdNumber(idNumber, today);
+        if (person) {
+          const data = Object.fromEntries(PERSON_KEYS.filter((k) => person.data[k] !== undefined && person.data[k] !== null && person.data[k] !== "").map((k) => [k, person.data[k]]));
+          match = { kind: person.kind, label: person.kind === "STUDENT" ? `aluno${person.number ? ` n.º ${person.number}` : ""}` : "encarregado de educação", fullName: person.fullName, data };
+        }
+      }
+      if (holder) {
+        const { idNumber: _taken, ...rest } = r.value;
+        patch.personal = rest as typeof r.value;
+        errors = {
+          ...errors,
+          idNumber:
+            editor.kind === "hr"
+              ? `Este BI já está registado no funcionário ${holder.number ? `n.º ${holder.number} · ` : ""}${holder.fullName}.`
+              : "Este BI já está registado no colégio. Se já é funcionário, fale com o RH.",
+        };
+      }
       // colunas da lista: só valores válidos
       if (r.value.fullName && !errors.fullName) patch.fullName = r.value.fullName;
       if (!errors.email) patch.email = r.value.email ?? null;
@@ -292,13 +318,14 @@ export class Employees {
     if (!saved.ok) {
       if (saved.reason === "conflict") return fail(hrError("REVISION_CONFLICT", "Estes dados foram alterados noutro sítio entretanto. Recarregámos a versão mais recente."));
       if (saved.reason === "state") return fail(hrError("INVALID_STATE", "O estado do cadastro mudou. Recarregue a página."));
+      if (saved.reason === "id_number") return fail(hrError("INVALID_INPUT", "Este BI já está registado noutro funcionário."));
       return fail(hrError("EMPLOYEE_NOT_FOUND", "Cadastro não encontrado."));
     }
     // alterações do RH num cadastro já submetido ficam no histórico
     if (editor.kind === "hr" && strict && !hasErrors && e.status !== "DRAFT") {
       await repo.addHistory({ employeeId: e.id, from: e.status, to: e.status, actorId: editor.actor.id, actorName: editor.actor.name, reason: `Dados alterados: ${STEP_LABELS[key]}.`, now });
     }
-    return ok({ revision: saved.revision, updatedAt: saved.updatedAt.toISOString(), completedSteps, lastStep, errors, stepComplete: strict && !hasErrors });
+    return ok({ revision: saved.revision, updatedAt: saved.updatedAt.toISOString(), completedSteps, lastStep, errors, stepComplete: strict && !hasErrors, personMatch: match });
   }
 
   // ================================================================ ficheiros
