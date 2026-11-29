@@ -27,7 +27,11 @@ export type SchoolActivityType =
   | "SCHOOL_REACTIVATED"
   | "LOGO_CHANGED"
   | "LOGO_REMOVED"
-  | "SUPPORT_ACCESS_REQUESTED";
+  | "SUPPORT_ACCESS_REQUESTED"
+  | "PARTNER_CONTRACT_STARTED"
+  | "PARTNER_CONTRACT_ENDED"
+  | "PARTNER_RENEWAL_REQUESTED"
+  | "PARTNER_CONTRACT_RENEWED";
 
 export interface SchoolEvent {
   type: SchoolActivityType;
@@ -99,6 +103,17 @@ export interface SubscriptionOrder {
   proofRejectionReason: string | null;
   paidAt: Date | null;
   createdAt: Date;
+  /** fatura de um contrato de parceiro: serviços em USD convertidos em Kz ao câmbio do dia (null = subscrição normal) */
+  partner?: PartnerInvoiceDetails | null;
+}
+
+export interface PartnerInvoiceDetails {
+  contractId: string;
+  /** Kz por 1 USD na data da fatura */
+  exchangeRate: number;
+  usdMonthly: number;
+  usdTotal: number;
+  lines: { serviceId: string; name: string; usdMonthly: number; months: number; usd: number; kz: number }[];
 }
 
 /** Uma encomenda acabada de fazer (ainda sem pagamento). */
@@ -330,6 +345,7 @@ export class School {
     const order = this.openRenewal;
     if (!order) return fail(schoolError("INVALID_STATE", "Não há nenhuma renovação por pagar."));
     if (order.status === "PROOF_SUBMITTED") return fail(schoolError("INVALID_STATE", "O pagamento já está em validação: já não se pode desistir."));
+    if (order.partner) return fail(schoolError("INVALID_STATE", "Esta fatura do contrato de parceiro foi emitida pela equipa EduFlow: para a alterar, fale com a equipa."));
     order.status = "CANCELLED";
     this.record("RENEWAL_CANCELLED", null, now, { plan: order.planName, total: order.total });
     return ok(undefined);
@@ -338,7 +354,8 @@ export class School {
   // ================================================================ equipa
 
   /** A equipa valida os dados e define como o colégio vai pagar. */
-  approve(instructions: PaymentInstructions, staffId: string, now: Date): Result<void, SchoolError> {
+  /** staffId null = aprovado sem análise (convite de parceiro). */
+  approve(instructions: PaymentInstructions, staffId: string | null, now: Date): Result<void, SchoolError> {
     if (this.props.status !== "PENDING_REVIEW") {
       return fail(schoolError("INVALID_STATE", "Este pedido já foi analisado."));
     }

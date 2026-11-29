@@ -1,11 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type {
-  Prisma,
-  PrismaClient,
-  School as SchoolRow,
-  SubscriptionOrder as OrderRow,
-} from ".prisma/platform-client";
-import { School, type SchoolActivityType, type SchoolStatus, type SubscriptionOrder, type SuspensionCause } from "../domain/School";
+import { Prisma, type PrismaClient, type School as SchoolRow, type SubscriptionOrder as OrderRow } from ".prisma/platform-client";
+import { type PartnerInvoiceDetails, School, type SchoolActivityType, type SchoolStatus, type SubscriptionOrder, type SuspensionCause } from "../domain/School";
 import type { SchoolActivityEntry, SchoolRepository } from "../domain/SchoolRepository";
 
 const withOrders = { orders: { orderBy: { createdAt: "desc" } } } as const;
@@ -47,6 +42,7 @@ function orderToDomain(o: OrderRow): SubscriptionOrder {
     proofRejectionReason: o.proofRejectionReason,
     paidAt: o.paidAt,
     createdAt: o.createdAt,
+    partner: o.partnerContractId && o.partnerDetails ? (o.partnerDetails as unknown as PartnerInvoiceDetails) : null,
   };
 }
 
@@ -107,6 +103,8 @@ function orderData(o: SubscriptionOrder) {
     proofPaidOn: o.proof?.paidOn ? new Date(`${o.proof.paidOn}T00:00:00Z`) : null,
     proofRejectionReason: o.proofRejectionReason,
     paidAt: o.paidAt,
+    partnerContractId: o.partner?.contractId ?? null,
+    partnerDetails: o.partner ? (o.partner as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
   };
 }
 

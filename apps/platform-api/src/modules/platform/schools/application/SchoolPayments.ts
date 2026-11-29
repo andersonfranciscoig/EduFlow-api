@@ -1,7 +1,7 @@
 import type { Clock, FileStorage, IdGenerator } from "../../../../../../../libs/kernel/src/application/ports";
 import { fail, ok, type Result } from "../../../../../../../libs/kernel/src/domain/Result";
 import { schoolError, type SchoolError } from "../domain/errors";
-import { daysTo, type PaymentMethod, type School, subscriptionStage, VALIDATION_HOURS } from "../domain/School";
+import { daysTo, type NewOrder, type PaymentMethod, type School, subscriptionStage, VALIDATION_HOURS } from "../domain/School";
 import type { SchoolRepository } from "../domain/SchoolRepository";
 import type { BillingTeam, CodeGenerator, PlanCatalog, SchoolDatabasePort, SchoolNotifier, SchoolSettings } from "./ports";
 import { toPortalView, toSchoolDetail, toSchoolSummary } from "./school-dto";
@@ -10,6 +10,14 @@ const ALLOWED_PROOF_TYPES = new Set(["application/pdf", "image/jpeg", "image/png
 /** O dia em Luanda (AAAA-MM-DD). */
 const luandaDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Africa/Luanda" });
 export const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+
+export interface PartnerOrderInput {
+  contractId: string;
+  months: number;
+  /** Kz por 1 USD */
+  rate: number;
+  services: { serviceId: string; name: string; usdMonthly: number }[];
+}
 
 /**
  * Ciclo de pagamento da subscrição — usado pelo portal do colégio, pela equipa
@@ -315,6 +323,60 @@ export class SchoolPayments {
     await this.schools.save(school.value);
     this.announce(school.value, "OPEN", "");
     return this.portalView(schoolId);
+  }
+
+  /**
+   * PARCEIROS: a equipa emite a fatura do contrato (serviços em USD × meses, convertidos em Kz ao câmbio do
+   * dia). É um pedido de renovação: o colégio paga por transferência/depósito com comprovativo e, validado,
+   * o período estende-se a partir do fim atual (ou de hoje, se já terminou).
+   */
+  async issuePartnerInvoice(schoolId: string, input: PartnerOrderInput) {
+    const school = await this.load(schoolId);
+    if (!school.ok) return school;
+    const order = this.partnerOrder(input);
+    if (!order.ok) return order;
+    const ins = await this.transferInstructions();
+    if (!ins.ok) return ins;
+    const now = this.clock.now();
+    const total = order.value.total;
+    const result = school.value.requestRenewal(order.value, ins.value, now);
+    if (!result.ok) return result;
+    await this.schools.save(school.value);
+    this.announce(school.value, "OPEN", "");
+    return ok({ orderId: school.value.openRenewal!.id, number: school.value.openRenewal!.number, total });
+  }
+
+  /** O pedido de uma fatura de parceiro (serviços em USD × meses → Kz ao câmbio dado). Usado também no convite. */
+  partnerOrder(input: PartnerOrderInput): Result<NewOrder, SchoolError> {
+    if (!input.services.length) return fail(schoolError("INVALID_STATE", "O contrato não tem serviços."));
+    const now = this.clock.now();
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    const lines = input.services.map((s) => {
+      const usd = cents(s.usdMonthly * input.months);
+      return { serviceId: s.serviceId, name: s.name, usdMonthly: s.usdMonthly, months: input.months, usd, kz: Math.round(usd * input.rate) };
+    });
+    const usdMonthly = cents(input.services.reduce((n, s) => n + s.usdMonthly, 0));
+    const total = lines.reduce((n, l) => n + l.kz, 0);
+    if (total <= 0) return fail(schoolError("INVALID_STATE", "A fatura do contrato não pode ser 0 Kz."));
+    return ok({
+      id: this.ids.next(),
+      number: this.codes.orderNumber(now),
+      planId: input.contractId,
+      planName: "Contrato de parceiro",
+      planMonthlyPrice: Math.round(usdMonthly * input.rate),
+      cycle: "PARTNER",
+      months: input.months,
+      subtotal: total,
+      discountPct: 0,
+      total,
+      createdAt: now,
+      partner: { contractId: input.contractId, exchangeRate: input.rate, usdMonthly, usdTotal: cents(lines.reduce((n, l) => n + l.usd, 0)), lines },
+    });
+  }
+
+  /** Pagamento por transferência/depósito (as contas ativas da EduFlow). */
+  transferInstructions() {
+    return this.instructions("TRANSFER");
   }
 
   async cancelRenewal(schoolId: string) {

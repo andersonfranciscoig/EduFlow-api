@@ -52,6 +52,9 @@ import { SchoolOwnerGuard } from "./presentation/http/school-auth";
 import { EmailInsights } from "../monitoring/application/EmailInsights";
 import { MonitoringModule } from "../monitoring/monitoring.module";
 import { EmailCredits } from "./application/EmailCredits";
+import { PartnerContracts } from "./application/PartnerContracts";
+import { PaymentsOverview } from "./application/PaymentsOverview";
+import { PartnerInvitePublicController, PartnerOwnerController, PartnersAdminController, PaymentsOverviewController } from "./presentation/http/partners.controllers";
 import { EmailCreditsAdminController, EmailCreditsOwnerController } from "./presentation/http/email-credits.controllers";
 import {
   SchoolLogoFilesController,
@@ -83,8 +86,16 @@ import {
       }),
     }),
   ],
-  controllers: [SchoolOnboardingController, SchoolLogoFilesController, SchoolPortalController, SchoolsAdminController, SchoolStorageController, PaymentRequestsController, EmailCreditsOwnerController, EmailCreditsAdminController],
+  controllers: [SchoolOnboardingController, SchoolLogoFilesController, SchoolPortalController, SchoolsAdminController, SchoolStorageController, PaymentRequestsController, EmailCreditsOwnerController, EmailCreditsAdminController, PartnersAdminController, PartnerOwnerController, PartnerInvitePublicController, PaymentsOverviewController],
   providers: [
+    { provide: PaymentsOverview, inject: [PlatformPrismaService], useFactory: (prisma: PlatformPrismaService) => new PaymentsOverview(prisma) },
+    // PARCEIROS: contratos com serviços em USD cobrados em Kz; a fatura segue o pagamento da subscrição
+    {
+      provide: PartnerContracts,
+      inject: [PlatformPrismaService, SchoolPayments, SchoolOnboarding, PLATFORM_MAILER, T.BillingTeam, ConfigService],
+      useFactory: (prisma: PlatformPrismaService, payments: SchoolPayments, onboarding: SchoolOnboarding, mailer: Mailer, team: BillingTeam, config: ConfigService<Env, true>) =>
+        new PartnerContracts(prisma, payments, onboarding, mailer, team, config.get("FRONTEND_URL", { infer: true })),
+    },
     {
       // O3 · créditos de email (pacotes, pedidos com comprovativo, validação); o uso vem da telemetria
       provide: EmailCredits,
