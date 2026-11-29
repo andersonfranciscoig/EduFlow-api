@@ -2,7 +2,7 @@ import type { Clock } from "../../../../../../libs/kernel/src/application/ports"
 import { fail, ok } from "../../../../../../libs/kernel/src/domain/Result";
 import { ageOn, canAccessStudent, isAdult, luandaToday } from "../../family/domain/family";
 import { gradeLabel } from "../../pedagogy/domain/academic";
-import { APPLICATION_STATUS, type ApplicationStatus, checkFixed, type Entry, SHIFTS, type Shift } from "../domain/applications";
+import { APPLICATION_STATUS, type ApplicationStatus, checkFixed, type Entry, normalizedIdNumber, SHIFTS, type Shift } from "../domain/applications";
 import { formatStudentNumber } from "../domain/enrollment";
 import { ACTIVITY_LABELS, CORE_KEYS, isStudentStatus, PAGE_SIZE, PERSONAL_FIELDS, STUDENT_STATUS_LABELS, type StudentStatus } from "../domain/students";
 import { admissionError, PROCESS_TYPES, type ProcessType } from "../domain/settings";
@@ -50,6 +50,8 @@ export interface StudentsRepository {
   detail(id: string): Promise<StudentDetailRow | null>;
   history(subjectIds: string[], types: string[]): Promise<{ type: string; details: Record<string, unknown> | null; at: Date; actorName: string | null }[]>;
   update(id: string, set: { fullName?: string; birthDate?: string; gender?: string | null; data: Entry }, now: Date): Promise<void>;
+  /** Outro aluno com este n.º do BI (normalizado). */
+  idNumberHolder(idNumber: string, excludeId: string): Promise<{ id: string; number: number | null; fullName: string } | null>;
   file(studentId: string, fileId: string): Promise<{ storageKey: string; mimeType: string; fileName: string } | null>;
   /** Contas de família que podem ver o aluno (o próprio ou o encarregado que o gere). */
   accessFor(accountId: string, studentId: string): Promise<{ self: boolean; managingGuardian: boolean; birthDate: string } | null>;
@@ -246,6 +248,12 @@ export class Students {
     const checked = checkFixed("STUDENT", PERSONAL_FIELDS, raw, true, { countryCode: this.countryCode, today: this.today(), files: [], accountKind: "STUDENT", studentAdult: false });
     if (Object.keys(checked.errors).length) return fail(admissionError("INVALID_INPUT", "Há dados por corrigir.", { errors: checked.errors }));
     const next = checked.value;
+    const idNumber = normalizedIdNumber(next.idNumber);
+    const holder = idNumber ? await repo.idNumberHolder(idNumber, id) : null;
+    if (holder) {
+      const who = `${holder.number ? `n.º ${holder.number} · ` : ""}${holder.fullName}`;
+      return fail(admissionError("INVALID_INPUT", "Há dados por corrigir.", { errors: { idNumber: `Este BI já está registado no aluno ${who}.` } }));
+    }
     const changes = PERSONAL_FIELDS.filter((f) => value(before[f.key]) !== value(next[f.key])).map((f) => ({ key: f.key, label: f.label, from: value(before[f.key]), to: value(next[f.key]) }));
     if (!changes.length) return ok({ changed: 0 });
     const data: Entry = { ...s.data };

@@ -47,6 +47,8 @@ export class FamilyHome {
         kindLabel: ACCOUNT_KINDS[account.kind].label,
         birthDate: account.birthDate,
         memberSince: account.createdAt.toISOString(),
+        // conta única: também é da equipa (o menu mostra "Mudar para funcionário")
+        staffLinked: account.staffActive,
       },
       // a conta é aluno ela própria?
       self: visible.find((s) => s.self) ? dto(visible.find((s) => s.self)!) : null,

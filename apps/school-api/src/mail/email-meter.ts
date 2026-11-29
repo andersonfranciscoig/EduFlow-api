@@ -17,6 +17,7 @@ export const ESSENTIAL_TAGS = new Set([
   "family-activation",
   "family-login",
   "family-recovery",
+  "family-use-staff",
   "email-quota",
 ]);
 

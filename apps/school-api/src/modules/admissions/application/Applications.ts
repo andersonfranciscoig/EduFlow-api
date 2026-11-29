@@ -18,6 +18,7 @@ import {
   isOnlineProcess,
   isShift,
   isStepKey,
+  normalizedIdNumber,
   ONLINE_PROCESSES,
   SHIFTS,
   STEPS,
@@ -38,6 +39,11 @@ const MAX_FILES = 60;
  */
 export const EDITABLE: ApplicationRow["status"][] = ["DRAFT", "SUBMITTED", "CORRECTION_REQUIRED"];
 const LOCKED = "A secretaria já está a tratar desta inscrição: os dados já não podem ser alterados.";
+/** Os dados pessoais com a mesma chave na ficha de funcionário (RH) e na ficha de inscrição. */
+const SHARED_PERSONAL_KEYS = ["gender", "birthDate", "nationality", "birthplace", "idNumber", "idIssuedOn", "idExpiresOn", "nif", "phone", "province", "municipality", "neighborhood", "address"] as const;
+const staffIdNumber = (profile: "Aluno" | "Encarregado") =>
+  `Este n.º do BI é de um funcionário do colégio com conta na área da equipa. Para não ter duas contas, entre na área da equipa e, no menu, escolha “Mudar de perfil” → ${profile}: os seus dados já aparecem preenchidos.`;
+const ID_NUMBER_TAKEN ="Este n.º do BI já está registado noutro aluno do colégio. Confirme o número; se é o mesmo aluno, fale com a secretaria.";
 
 type School = { name: string; slug: string };
 type Upload = { originalname: string; buffer: Buffer } | undefined;
@@ -258,8 +264,11 @@ export class Applications {
     if (!latest) return fail(admissionError("APPLICATIONS_CLOSED", "O colégio ainda não publicou o formulário de inscrição."));
     const now = this.clock.now();
     const id = this.ids.next();
-    // o que já se sabe da conta entra preenchido (a pessoa pode corrigir o que não for fixo)
-    const contact: Entry = { fullName: account.fullName, email: account.email, ...(account.phone ? { phone: account.phone } : {}) };
+    // o que já se sabe da conta entra preenchido (a pessoa pode corrigir o que não for fixo); na conta
+    // única, também os dados pessoais da ficha de funcionário (BI, morada, naturalidade…)
+    const staff = account.userId ? await repo.staffPersonal(account.userId) : null;
+    const fromStaff: Entry = staff ? Object.fromEntries(SHARED_PERSONAL_KEYS.filter((k) => staff[k] !== undefined && staff[k] !== null && staff[k] !== "").map((k) => [k, staff[k]])) : {};
+    const contact: Entry = { ...fromStaff, fullName: account.fullName, email: account.email, ...(account.phone ? { phone: account.phone } : {}) };
     await repo.create({
       id,
       accountId: account.id,
@@ -320,6 +329,11 @@ export class Applications {
         const loose = checkFixed("STUDENT", form.student, raw, false, { ...ctx, studentAdult: adult });
         set.studentData = this.lockStudent(account, loose.value);
         errors = checkFixed("STUDENT", form.student, raw, true, { ...ctx, studentAdult: adult }).errors;
+        // o n.º do BI é único: o de outro aluno do colégio não passa (sem dizer de quem é)
+        const idNumber = errors.idNumber ? null : normalizedIdNumber(set.studentData.idNumber);
+        if (idNumber && (await repo.idNumberTaken(idNumber, account.id, app.studentId))) errors = { ...errors, idNumber: ID_NUMBER_TAKEN };
+        // conta única: o aluno maior que é funcionário com conta inscreve-se a partir dessa conta
+        else if (idNumber && account.kind === "STUDENT" && (await repo.idNumberOfStaff(idNumber, account.userId))) errors = { ...errors, idNumber: staffIdNumber("Aluno") };
         break;
       }
       case "encarregado": {
@@ -328,6 +342,9 @@ export class Applications {
         // o aluno maior pode não indicar encarregado; se começar a preencher, tem de completar
         const needed = account.kind === "GUARDIAN" || hasGuardianData(set.guardianData);
         errors = needed ? checkFixed("GUARDIAN", form.guardian, raw, true, ctx).errors : {};
+        // conta única: o encarregado que é funcionário com conta trata dos educandos a partir dessa conta
+        const gId = account.kind === "GUARDIAN" && !errors.idNumber ? normalizedIdNumber(set.guardianData.idNumber) : null;
+        if (gId && (await repo.idNumberOfStaff(gId, account.userId))) errors = { ...errors, idNumber: staffIdNumber("Encarregado") };
         break;
       }
       case "informacoes": {
@@ -465,6 +482,11 @@ export class Applications {
     }
 
     const student = this.lockStudent(account, app.studentData);
+    const idNumber = normalizedIdNumber(student.idNumber);
+    if (idNumber && (await repo.idNumberTaken(idNumber, account.id, app.studentId))) return fail(admissionError("DUPLICATE_ID_NUMBER", ID_NUMBER_TAKEN, { first: "aluno" }));
+    if (idNumber && account.kind === "STUDENT" && (await repo.idNumberOfStaff(idNumber, account.userId))) return fail(admissionError("DUPLICATE_ID_NUMBER", staffIdNumber("Aluno"), { first: "aluno" }));
+    const gId = account.kind === "GUARDIAN" ? normalizedIdNumber(app.guardianData.idNumber) : null;
+    if (gId && (await repo.idNumberOfStaff(gId, account.userId))) return fail(admissionError("DUPLICATE_ID_NUMBER", staffIdNumber("Encarregado"), { first: "encarregado" }));
     const { fullName, birthDate, gender, ...rest } = student;
     const withGuardian = account.kind === "GUARDIAN" || hasGuardianData(app.guardianData);
     const g = app.guardianData;
@@ -495,6 +517,7 @@ export class Applications {
       actorName: account.fullName,
     });
     if (!outcome.ok && outcome.reason === "STALE") return fail(admissionError("STALE", "Esta inscrição foi alterada noutra janela. Recarregue a página para continuar."));
+    if (!outcome.ok && outcome.reason === "ID_NUMBER") return fail(admissionError("DUPLICATE_ID_NUMBER", ID_NUMBER_TAKEN, { first: "aluno" }));
     if (!outcome.ok) return fail(admissionError("DUPLICATE_APPLICATION", `Este aluno já tem uma inscrição em curso para este ano letivo (n.º ${outcome.number}).`, { number: outcome.number }));
 
     const cls = await repo.classLabel(app.classId!);

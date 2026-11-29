@@ -118,7 +118,7 @@ export interface SubmitInput {
   actorName: string;
 }
 
-export type SubmitOutcome = { ok: true; number: string; studentId: string } | { ok: false; reason: "STALE" } | { ok: false; reason: "DUPLICATE"; number: string };
+export type SubmitOutcome = { ok: true; number: string; studentId: string } | { ok: false; reason: "STALE" } | { ok: false; reason: "DUPLICATE"; number: string } | { ok: false; reason: "ID_NUMBER" };
 
 /** Inscrições (na BD do PRÓPRIO colégio). */
 export interface ApplicationsRepository {
@@ -142,6 +142,18 @@ export interface ApplicationsRepository {
   yearName(id: string): Promise<string | null>;
   classLabel(id: string): Promise<{ grade: number; courseName: string | null } | null>;
   submit(input: SubmitInput): Promise<SubmitOutcome>;
+  /**
+   * Um aluno com este n.º do BI (normalizado) que NÃO é desta conta nem desta inscrição — o titular
+   * (aluno maior) ou o educando que o encarregado gere são "seus". Só diz se existe (nunca quem é).
+   */
+  idNumberTaken(idNumber: string, accountId: string, studentId: string | null): Promise<boolean>;
+  /**
+   * Este n.º do BI é de um funcionário com conta na área da equipa que NÃO é a conta ligada a este perfil
+   * (`userId`)? Então a pessoa tem de entrar por essa conta e mudar de perfil (conta única).
+   */
+  idNumberOfStaff(idNumber: string, userId: string | null): Promise<boolean>;
+  /** Os dados pessoais (ficha do RH) do funcionário desta conta de equipa — para pré-preencher. */
+  staffPersonal(userId: string): Promise<Entry | null>;
   /** Um ano com as classes, mesmo com as inscrições fechadas (a inscrição já submetida mantém-no). */
   yearOffer(id: string): Promise<OpenYear | null>;
   history(applicationId: string): Promise<DecisionRow[]>;

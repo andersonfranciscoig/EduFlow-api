@@ -31,6 +31,17 @@ export class PrismaPortalAccess implements PortalAccessRepository {
   async link(employeeId: string, userId: string) {
     try {
       await this.db.employee.update({ where: { id: employeeId }, data: { userId } });
+      // conta única: a conta de família da mesma pessoa (o BI do funcionário = o do aluno titular ou o do
+      // encarregado dessa conta) fica ligada a esta conta de equipa — não se cria uma segunda pessoa
+      await this.db.$executeRaw`
+        UPDATE family_accounts SET user_id = ${userId}::uuid, updated_at = now()
+         WHERE id = (
+           SELECT f.id FROM family_accounts f JOIN employees e ON e.id = ${employeeId}::uuid AND e.id_number IS NOT NULL
+            WHERE f.user_id IS NULL
+              AND (EXISTS (SELECT 1 FROM students s WHERE s.account_id = f.id AND s.id_number = e.id_number)
+                   OR EXISTS (SELECT 1 FROM guardians g WHERE g.account_id = f.id AND g.id_number = e.id_number))
+            ORDER BY f.created_at LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM family_accounts x WHERE x.user_id = ${userId}::uuid)`;
       return { ok: true as const };
     } catch (e) {
       if (isUnique(e)) return { ok: false as const, reason: "taken" as const };

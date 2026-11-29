@@ -9,6 +9,9 @@ import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infra
 import type { Env } from "../../config/env";
 import { FamilyAuth } from "./application/FamilyAuth";
 import { FamilyHome } from "./application/FamilyHome";
+import { LinkedProfiles } from "./application/LinkedProfiles";
+import { LinkedProfileController } from "./presentation/linked-profile.controller";
+import { IdentityModule } from "../identity/identity.module";
 import { EmailFamilyMailer } from "./infrastructure/family-mailer";
 import { JwtFamilyTokens } from "./infrastructure/family-tokens";
 import { FamilyAuthGuard } from "./presentation/family-auth";
@@ -21,6 +24,7 @@ import { FamilyAuthController, FamilyController } from "./presentation/family.co
  */
 @Module({
   imports: [
+    IdentityModule, // SchoolAuthGuard (mudar de perfil a partir da área da equipa)
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
@@ -31,8 +35,14 @@ import { FamilyAuthController, FamilyController } from "./presentation/family.co
       }),
     }),
   ],
-  controllers: [FamilyAuthController, FamilyController],
+  controllers: [FamilyAuthController, FamilyController, LinkedProfileController],
   providers: [
+    {
+      // conta única: o perfil de família de quem também é da equipa
+      provide: LinkedProfiles,
+      inject: [FamilyAuth],
+      useFactory: (auth: FamilyAuth) => new LinkedProfiles(auth, new BcryptPasswordHasher(), uuidGenerator, systemClock),
+    },
     {
       provide: FamilyAuth,
       inject: [ConfigService, JwtService, SCHOOL_MAILER],

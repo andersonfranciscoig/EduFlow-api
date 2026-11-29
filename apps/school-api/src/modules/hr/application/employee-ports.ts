@@ -65,7 +65,7 @@ export interface StepPatch {
   now: Date;
 }
 
-export type SaveOutcome = { ok: true; revision: number; updatedAt: Date } | { ok: false; reason: "not_found" | "conflict" | "state" };
+export type SaveOutcome = { ok: true; revision: number; updatedAt: Date } | { ok: false; reason: "not_found" | "conflict" | "state" | "id_number" };
 
 export interface Transition {
   id: string;
@@ -115,6 +115,13 @@ export interface EmployeeRepository {
   }): Promise<{ ok: true; value: EmployeeRow } | { ok: false; reason: "duplicate" }>;
   /** Grava um passo se a revisão for a esperada (concorrência otimista) e o estado o permitir. */
   saveStep(id: string, expectedRevision: number, allowed: EmployeeStatus[], patch: StepPatch): Promise<SaveOutcome>;
+  /** Outro funcionário (não rejeitado nem desligado) com este n.º do BI (já normalizado). */
+  idNumberHolder(idNumber: string, excludeId: string): Promise<{ id: string; number: number | null; fullName: string } | null>;
+  /**
+   * A mesma pessoa já conhecida do colégio com este n.º do BI: aluno MAIOR de idade ou encarregado de
+   * educação — para o RH aproveitar os dados (só quem tem sessão do RH vê).
+   */
+  personByIdNumber(idNumber: string, today: string): Promise<{ kind: "STUDENT" | "GUARDIAN"; number: number | null; fullName: string; data: Record<string, unknown> } | null>;
   transition(t: Transition): Promise<TransitionOutcome>;
   updateAdmin(id: string, input: { jobTitle: string | null; department: string | null; now: Date }): Promise<boolean>;
   history(id: string): Promise<HistoryRow[]>;

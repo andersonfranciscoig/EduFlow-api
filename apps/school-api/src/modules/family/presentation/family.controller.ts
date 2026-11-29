@@ -27,6 +27,10 @@ export const FAMILY_HTTP: Partial<Record<FamilyErrorCode, HttpStatus>> = {
   INVALID_CHALLENGE: HttpStatus.UNAUTHORIZED,
   STUDENT_NOT_FOUND: HttpStatus.NOT_FOUND,
   UNDER_AGE: HttpStatus.UNPROCESSABLE_ENTITY,
+  LINKED_TO_STAFF: HttpStatus.FORBIDDEN,
+  PROFILE_EXISTS: HttpStatus.CONFLICT,
+  PROFILE_NOT_FOUND: HttpStatus.NOT_FOUND,
+  FORBIDDEN: HttpStatus.FORBIDDEN,
 };
 
 const MINUTE = 60_000;
