@@ -10,7 +10,7 @@ export interface CheckResult {
   latencyMs: number | null;
   serverVersion: string | null;
   tls: boolean | null;
-  details: Record<string, unknown>;
+  details: Record<string, unknown>; 
   error: string | null;
 }
 
