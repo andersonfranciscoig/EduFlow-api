@@ -92,6 +92,19 @@ export class SchoolSecurity {
     return ok({ ...(await this.openSession(scope, user, client)), recoveryCodes });
   }
 
+  /** Confirma de novo o segundo fator, sem sair (ações sensíveis). Os erros contam para o bloqueio da conta. */
+  async stepUp(scope: TenantScope, input: { userId: string; sessionId: string }, code: string): Promise<Result<void, IdentityError>> {
+    const now = this.clock.now();
+    const [user, session] = await Promise.all([scope.users.findById(input.userId), scope.sessions.findById(input.sessionId)]);
+    if (!user || !session || session.userId !== user.id || !session.isActive(now)) return fail(identityError("INVALID_STATE", "A sessão terminou. Entre de novo."));
+    if (user.isLocked(now)) return fail(identityError("ACCOUNT_LOCKED", "Demasiadas tentativas. Tente novamente mais tarde."));
+    const checked = await this.checkCode(scope, user, code);
+    if (!checked.ok) return checked;
+    session.confirmMfa(now);
+    await scope.sessions.save(session);
+    return ok(undefined);
+  }
+
   async signOut(scope: TenantScope, sessionId: string) {
     const session = await scope.sessions.findById(sessionId);
     if (session) {

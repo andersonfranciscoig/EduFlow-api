@@ -83,6 +83,10 @@ export const envSchema = z
     HR_FILES_KEY_FILE: z.string().min(1).optional(),
     HR_STORAGE_DIR: z.string().min(1).default("storage/hr"),
 
+    // ---------------------------------------------------------------- contexto fiscal
+    /** Chave privada (RSA) que abre as credenciais fiscais dos colégios. Sem ela, não se guardam credenciais. */
+    FISCAL_CREDENTIALS_PRIVATE_KEY_FILE: z.string().min(1).optional(),
+
     // ---------------------------------------------------------------- tarefas automáticas
     /** Prazo das presenças (e, nas fases seguintes, resumos): correm em todos os colégios ativos. */
     JOBS_ENABLED: z.enum(["true", "false"]).default("true"),

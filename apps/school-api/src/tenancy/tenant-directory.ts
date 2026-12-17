@@ -108,6 +108,11 @@ export class TenantDirectory implements OnModuleDestroy {
     return entry;
   }
 
+  /** O registo fiscal do colégio na plataforma (o NIF do emitente vem sempre daqui). */
+  async fiscalIdentity(schoolId: string) {
+    return this.db.school.findUnique({ where: { id: schoolId }, select: { nif: true, province: true, municipality: true, address: true } });
+  }
+
   /** Os colégios ativos (para as tarefas automáticas, que correm em todos). */
   async activeSlugs(): Promise<string[]> {
     const rows = await this.db.tenantDatabase.findMany({ where: { active: true }, select: { slug: true }, orderBy: { slug: "asc" } });

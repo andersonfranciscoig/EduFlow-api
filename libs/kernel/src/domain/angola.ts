@@ -22,3 +22,9 @@ export const PROVINCES = [
   "Uíge",
   "Zaire",
 ] as const;
+
+/** NIF angolano: 10 dígitos (empresas) ou até 14 caracteres alfanuméricos. Só confirma o formato. */
+export function normalizeNif(raw: string): string | null {
+  const nif = raw.replace(/[\s.-]/g, "").toUpperCase();
+  return /^[0-9A-Z]{9,14}$/.test(nif) && /\d{6,}/.test(nif) ? nif : null;
+}

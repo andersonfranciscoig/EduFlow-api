@@ -30,6 +30,7 @@ import {
   setPasswordSchema,
   type SignInBody,
   signInSchema,
+  stepUpSchema,
   supportExchangeSchema,
   ticketResponseSchema,
   type VerifyCodeBody,
@@ -37,7 +38,7 @@ import {
 } from "./auth.schemas";
 import { Client, orThrow } from "./http-support";
 import { permissionsOf } from "./permissions";
-import { CurrentUser, SchoolAuth, SupportMayCall } from "./school-auth";
+import { CurrentUser, NoSupport, SchoolAuth, SupportMayCall } from "./school-auth";
 
 const MINUTE = 60_000;
 const error = openApi(apiErrorSchema);
@@ -177,6 +178,17 @@ export class AuthController {
     // conta ligada a um professor (funcionário): o portal mostra "O meu horário"
     const teacher = await tenant.db.employee.findUnique({ where: { userId: user.id }, select: { id: true } });
     return { ...profile, permissions, support: null, teacher: teacher ? { employeeId: teacher.id } : null };
+  }
+
+  @Post("mfa/step-up")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @SchoolAuth()
+  @NoSupport()
+  @Throttle({ default: { limit: 10, ttl: 5 * MINUTE } })
+  @ApiOperation({ summary: "Confirmar a 2FA na sessão aberta (ações sensíveis)", description: "Vale 10 minutos. Aceita o código da app ou um de recuperação." })
+  @ApiBody({ schema: openApi(stepUpSchema) })
+  async stepUp(@CurrentTenant() tenant: TenantContext, @CurrentUser() user: SchoolAccess, @Body(new ZodValidationPipe(stepUpSchema)) body: { code: string }) {
+    orThrow(await this.security.stepUp(this.scopes.for(tenant), { userId: user.id, sessionId: user.sessionId }, body.code));
   }
 
   @Post("sign-out")

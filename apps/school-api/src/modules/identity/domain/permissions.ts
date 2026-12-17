@@ -46,6 +46,11 @@ export const PERMISSIONS = {
   "finance.expenses.view": { group: "finance", label: "Consultar despesas", hint: "Ver as despesas do colégio e os seus comprovativos." },
   "finance.expenses.manage": { group: "finance", label: "Gerir despesas", hint: "Registar, pagar e anular despesas (com motivo) e gerir as categorias." },
   "finance.reports.view": { group: "finance", label: "Painel e relatórios das finanças", hint: "Receitas, dívidas, despesas, resultado e isenções, com gráficos e exportação." },
+  // ---- Finanças · contexto fiscal (preparação da facturação electrónica). Fora do suporte EduFlow.
+  "finance.fiscal.view": { group: "finance", label: "Consultar os dados fiscais", hint: "Ver o NIF, os dados fiscais e os estabelecimentos do colégio." },
+  "finance.fiscal.manage": { group: "finance", label: "Gerir os dados fiscais", hint: "Alterar e confirmar os dados fiscais e os estabelecimentos; ver o histórico fiscal." },
+  "finance.fiscal.payers": { group: "finance", label: "Gerir os dados fiscais de quem paga", hint: "NIF, nome e morada fiscal das famílias." },
+  "finance.fiscal.credentials": { group: "finance", label: "Gerir as credenciais fiscais", hint: "Guardar e retirar as chaves e os acessos do colégio. Informação muito sensível." },
   // ---- Assiduidade e provas: presenças, ocorrências dos professores, provas (as restantes chegam com cada fase)
   "attendance.access": { group: "attendance", label: "Aceder à assiduidade e provas", hint: "Sem esta, nenhuma das outras da assiduidade funciona." },
   "attendance.settings.manage": { group: "attendance", label: "Configurar as regras de assiduidade", hint: "Modelo dos professores (por aula ou por dia), procedimento sem presenças, prazo, alertas e fuso horário." },
@@ -131,6 +136,7 @@ export function normalizePermissions(list: string[]): Result<Permission[], { cod
   if (set.has("attendance.exams.manage") || set.has("attendance.exams.generate") || set.has("attendance.exams.publish")) set.add("attendance.exams.view");
   if (set.has("finance.payments.validate") || set.has("finance.charges.manage")) set.add("finance.payments.view");
   if (set.has("finance.expenses.manage")) set.add("finance.expenses.view");
+  if (set.has("finance.fiscal.manage") || set.has("finance.fiscal.payers") || set.has("finance.fiscal.credentials")) set.add("finance.fiscal.view");
   // tratar ou entregar pedidos não serve de nada sem os ver
   if (set.has("documents.requests.process") || set.has("documents.requests.deliver")) set.add("documents.requests.view");
   if (set.has("hr.doc_requests.process") || set.has("hr.doc_requests.deliver")) set.add("hr.doc_requests.view");

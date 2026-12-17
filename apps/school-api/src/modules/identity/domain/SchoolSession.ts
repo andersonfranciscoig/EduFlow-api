@@ -51,6 +51,11 @@ export class SchoolSession {
     return now.getTime() - this.props.mfaVerifiedAt.getTime() < STEP_UP_WINDOW_MS;
   }
 
+  /** A pessoa voltou a mostrar o segundo fator nesta sessão. */
+  confirmMfa(now: Date) {
+    this.props.mfaVerifiedAt = now;
+  }
+
   revoke(reason: string, now: Date) {
     if (this.props.revokedAt) return;
     this.props.revokedAt = now;

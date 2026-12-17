@@ -96,6 +96,8 @@ export const ownerResetSchema = z
 
 export const reasonSchema = z.object({ reason: text("Indique o motivo.", 500) }).meta({ title: "Reason" });
 
+export const changeNifSchema = z.object({ nif: text("Indique o NIF.", 20), reason: text("Indique o motivo.", 500) }).meta({ title: "ChangeNif" });
+
 export const schoolStatusQuery = z.object({
   status: z.enum(["PENDING_REVIEW", "AWAITING_PAYMENT", "PAYMENT_UNDER_REVIEW", "ACTIVE", "REJECTED", "SUSPENDED"]).optional(),
 });

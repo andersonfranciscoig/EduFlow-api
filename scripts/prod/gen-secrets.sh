@@ -37,6 +37,8 @@ ec customer-jwt
 ec school-jwt
 ec support-ticket
 rsa tenant-credentials
+# cofre das credenciais fiscais dos colégios: privada só no school-api (perdê-la = credenciais ilegíveis)
+rsa fiscal-credentials
 rsa server-credentials
 rsa telemetry-panel
 aes mfa
@@ -47,7 +49,7 @@ aes files
 # ---------------------------------------------------------------- por serviço (só o que cada um precisa)
 copy() { mkdir -p "$OUT/$1"; for f in "${@:2}"; do cp "$ALL/$f" "$OUT/$1/$f"; done; }
 copy platform-api staff-jwt.key staff-jwt.pub customer-jwt.key customer-jwt.pub mfa.key server-credentials.pub support-ticket.key files.key
-copy school-api school-jwt.key school-jwt.pub school-mfa.key tenant-credentials.key support-ticket.pub
+copy school-api school-jwt.key school-jwt.pub school-mfa.key tenant-credentials.key support-ticket.pub fiscal-credentials.key
 copy provisioner tenant-credentials.pub server-credentials.key backup.key
 copy platform-api tenant-credentials.pub
 # telemetria: o provisioner sela o URL de leitura com a pública; só o platform-api (painel) o abre
@@ -67,7 +69,7 @@ Telemetria (Monitorização): no Render, platform-api TELEMETRY_PANEL_PRIVATE_KE
 e provisioner TELEMETRY_PANEL_PUBLIC_KEY_FILE=/etc/secrets/telemetry-panel.pub. O URL da BD de
 telemetria regista-se depois no painel (Monitorização → Base de telemetria).
 
-IMPORTANTE: guarde secrets-prod/_all/backup.key e secrets-prod/_all/files.key FORA
+IMPORTANTE: guarde secrets-prod/_all/backup.key, secrets-prod/_all/files.key e secrets-prod/_all/fiscal-credentials.key FORA
 deste computador (gestor de senhas). Sem elas, as cópias de segurança e os
 comprovativos de pagamento de produção ficam ilegíveis.
 EOF

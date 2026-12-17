@@ -36,6 +36,7 @@ import { CurrentSchoolId, SchoolOwnerAuth } from "./school-auth";
 import {
   type ApproveBody,
   approveSchema,
+  changeNifSchema,
   emailCheckSchema,
   emailCodeVerifySchema,
   nifCheckSchema,
@@ -415,6 +416,16 @@ export class SchoolsAdminController {
   @ApiBody({ schema: openApi(reasonSchema) })
   async reject(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(reasonSchema)) body: { reason: string }, @CurrentStaff() staff: StaffAccess) {
     return unwrap(await this.payments.reject(id, staff.id, body.reason), SCHOOL_HTTP);
+  }
+
+  @Post(":id/nif")
+  @HttpCode(HttpStatus.OK)
+  @StaffAuth("schools.manage")
+  @RequireRecentMfa()
+  @ApiOperation({ summary: "Corrigir o NIF do colégio, com motivo (2FA recente)", description: "O colégio tem de voltar a confirmar os seus dados fiscais." })
+  @ApiBody({ schema: openApi(changeNifSchema) })
+  async changeNif(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(changeNifSchema)) body: { nif: string; reason: string }, @CurrentStaff() staff: StaffAccess) {
+    return unwrap(await this.payments.changeNif(id, staff.id, body), SCHOOL_HTTP);
   }
 
   @Post(":id/suspend")
