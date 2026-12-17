@@ -70,7 +70,7 @@ export interface SchoolActivityEvent {
 export class SchoolUser {
   private events: SchoolActivityEvent[] = [];
 
-  private constructor(private props: SchoolUserProps) {}
+  private constructor(private props: SchoolUserProps) { }
 
   static restore(props: SchoolUserProps): SchoolUser {
     return new SchoolUser({ ...props, mfa: { ...props.mfa, recoveryCodeHashes: [...props.mfa.recoveryCodeHashes] } });

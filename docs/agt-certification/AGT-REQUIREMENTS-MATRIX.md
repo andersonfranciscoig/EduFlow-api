@@ -72,7 +72,7 @@ Versão de 2026-12-17. **Não implementar a partir desta matriz sem confirmar ca
 | O-02 | QR code nos documentos impressos: modelo 2, versão 4, correcção M, PNG de 350×350, logótipo com menos de 20% | Secundária [6] | Falta |
 | O-03 | Contingência: emitir sem ligação com a menção "emitido em contingência, pendente de autorização" e enviar depois (art. 18.º) | Secundária [6] | Falta |
 | O-04 | Integridade, cópias de segurança e conservação durante o prazo legal (arts. 22.º, 26.º e 27.º) | Secundária [6] | Parcial |
-| O-05 | Isolamento fiscal por contribuinte | Pedido | Parcial: isolamento de dados conforme, contexto fiscal em falta |
+| O-05 | Isolamento fiscal por contribuinte | Pedido | Conforme nos dados, emitente e credenciais (testado); séries e documentos no módulo 3 |
 
 ## Calendário
 

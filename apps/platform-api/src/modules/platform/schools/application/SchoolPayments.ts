@@ -253,6 +253,17 @@ export class SchoolPayments {
     return ok(await this.view(school.value));
   }
 
+  // ================================================================ NIF
+
+  async changeNif(schoolId: string, staffId: string, input: { nif: string; reason: string }) {
+    const school = await this.load(schoolId);
+    if (!school.ok) return school;
+    const result = school.value.changeNif(input.nif, input.reason, staffId, this.clock.now());
+    if (!result.ok) return result;
+    if (await this.schools.nifExists(school.value.snapshot.nif)) return fail(schoolError("NIF_TAKEN", "Já existe um colégio registado com este NIF."));
+    return ok(await this.persist(school.value));
+  }
+
   // ================================================================ desativar / reativar
 
   async suspend(schoolId: string, staffId: string, reason: string) {

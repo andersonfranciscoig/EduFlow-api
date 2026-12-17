@@ -10,6 +10,7 @@ import { CommunicationModule } from "./modules/communication/communication.modul
 import { ExamsModule } from "./modules/exams/exams.module";
 import { DocumentsModule } from "./modules/documents/documents.module";
 import { FamilyModule } from "./modules/family/family.module";
+import { FiscalModule } from "./modules/fiscal/fiscal.module";
 import { FinanceModule } from "./modules/finance/finance.module";
 import { GradingModule } from "./modules/grading/grading.module";
 import { HrModule } from "./modules/hr/hr.module";
@@ -55,6 +56,7 @@ class HealthController {
     IdentityModule,
     PedagogyModule,
     FinanceModule,
+    FiscalModule,
     HrModule,
     AdmissionsModule,
     FamilyModule,
