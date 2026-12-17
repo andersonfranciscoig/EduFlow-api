@@ -117,17 +117,17 @@ export class SchoolApiHarness {
       [id, `${id}@exemplo.ao`, role, o.owner ?? false],
     );
     for (const p of o.permissions ?? []) await c.query(`INSERT INTO school_user_permissions (user_id, permission, granted_at) VALUES ($1, $2, now())`, [id, p]);
-    const mfa = new Date(Date.now() - (o.mfaMinutesAgo ?? 0) * 60_000);
+    const mfa = new Date(Date.now() - (o.mfaMinutesAgo ?? 0) * 60_000).toISOString();
     await c.query(`INSERT INTO school_sessions (id, user_id, created_at, last_seen_at, expires_at, mfa_verified_at) VALUES ($1, $2, $3, now(), now() + interval '8 hours', $3)`, [sid, id, mfa]);
     const token = await this.jwt.signAsync({ sub: id, sid, tid: school.id, name: "Pessoa de Teste", role }, { issuer: "eduflow:school", audience: "eduflow:school-user", expiresIn: 3600 });
     return { id, token };
   }
 
-  async call(method: string, url: string, o: { school: TestSchool; token?: string; body?: unknown }): Promise<Reply> {
+  async call(method: string, url: string, o: { school: TestSchool; token?: string; body?: unknown; form?: FormData }): Promise<Reply> {
     const r = await fetch(`${this.base}${url}`, {
       method,
-      headers: { "X-Tenant": o.school.slug, "Content-Type": "application/json", ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}) },
-      body: o.body === undefined ? undefined : JSON.stringify(o.body),
+      headers: { "X-Tenant": o.school.slug, ...(o.form ? {} : { "Content-Type": "application/json" }), ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}) },
+      body: o.form ?? (o.body === undefined ? undefined : JSON.stringify(o.body)),
     });
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };

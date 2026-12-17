@@ -1744,6 +1744,87 @@ model ChargeReminder {
   @@map("charge_reminders")
 }
 
+/// Contexto fiscal (migração 0059): quem emite. O NIF vem sempre da plataforma.
+model FiscalEntity {
+  id            Int       @id @default(1) @db.SmallInt
+  nif           String
+  legalName     String    @map("legal_name")
+  tradeName     String?   @map("trade_name")
+  province      String
+  municipality  String
+  address       String
+  confirmedAt   DateTime? @map("confirmed_at")
+  confirmedById String?   @map("confirmed_by_id") @db.Uuid
+  createdAt     DateTime  @map("created_at")
+  updatedAt     DateTime  @map("updated_at")
+
+  @@map("fiscal_entity")
+}
+
+model FiscalEstablishment {
+  id           String   @id @db.Uuid
+  number       String   @unique
+  name         String
+  province     String
+  municipality String
+  address      String
+  isMain       Boolean  @default(false) @map("is_main")
+  active       Boolean  @default(true)
+  createdAt    DateTime @map("created_at")
+  updatedAt    DateTime @map("updated_at")
+
+  @@map("fiscal_establishments")
+}
+
+/// Dados fiscais de quem paga (por conta da família).
+model FiscalPayer {
+  accountId   String   @id @map("account_id") @db.Uuid
+  nif         String?
+  name        String
+  country     String   @default("AO")
+  address     String?
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @map("created_at")
+  updatedAt   DateTime @map("updated_at")
+
+  @@map("fiscal_payers")
+}
+
+/// Chaves e acessos do colégio, selados. Só se acrescentam e se retiram (triggers na migração 0059).
+model FiscalCredential {
+  id           String    @id @db.Uuid
+  /// HOMOLOGACAO | PRODUCAO
+  environment  String
+  /// SIGNING_KEY | API_LOGIN
+  kind         String
+  hint         String
+  publicKey    String?   @map("public_key")
+  keyBits      Int?      @map("key_bits")
+  secretSealed String?   @map("secret_sealed")
+  /// ACTIVE | RETIRED
+  status       String    @default("ACTIVE")
+  createdById  String    @map("created_by_id") @db.Uuid
+  createdAt    DateTime  @map("created_at")
+  retiredById  String?   @map("retired_by_id") @db.Uuid
+  retiredAt    DateTime? @map("retired_at")
+  retireReason String?   @map("retire_reason")
+
+  @@map("fiscal_credentials")
+}
+
+/// Histórico fiscal: só de acrescentar (triggers na migração 0059).
+model FiscalAuditLog {
+  seq       BigInt   @id @default(autoincrement())
+  at        DateTime
+  type      String
+  subject   String
+  actorId   String   @map("actor_id") @db.Uuid
+  actorName String   @map("actor_name")
+  details   Json     @default("{}")
+
+  @@map("fiscal_audit_log")
+}
+
 model ExpenseCategory {
   id         String    @id @db.Uuid
   name       String

@@ -45,8 +45,10 @@ GRANT SELECT, UPDATE (status, safety_backup_id, rolled_back, error, started_at, 
 -- school-api: só lê o diretório
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM eduflow_school_directory;
 GRANT SELECT ON public.tenant_databases TO eduflow_school_directory;
--- …e o logótipo (público) do colégio e o fim da subscrição (aviso no portal): nada mais da tabela schools
+-- …e o logótipo (público) do colégio e o fim da subscrição (aviso no portal)
 GRANT SELECT (id, logo_url, subscription_ends_at) ON public.schools TO eduflow_school_directory;
+-- …e o NIF e a morada do registo: o emitente das facturas nunca vem de um pedido
+GRANT SELECT (nif, province, municipality, address) ON public.schools TO eduflow_school_directory;
 -- …e a app do UploadThing do colégio: só o token SELADO (abre-o com a chave privada dele)
 GRANT SELECT (school_id, app_id, token_sealed) ON public.school_storage TO eduflow_school_directory;
 -- …e o URL SELADO do utilizador que só insere métricas na BD de telemetria (abre-o com a chave privada dele)

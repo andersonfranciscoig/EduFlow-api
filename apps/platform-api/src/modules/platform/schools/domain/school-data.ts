@@ -1,7 +1,7 @@
 import { fail, ok, type Result } from "../../../../../../../libs/kernel/src/domain/Result";
 import { schoolError, type SchoolError } from "./errors";
 
-import { PROVINCES } from "../../../../../../../libs/kernel/src/domain/angola";
+import { normalizeNif, PROVINCES } from "../../../../../../../libs/kernel/src/domain/angola";
 
 /** Províncias de Angola (lista partilhada em libs/kernel). */
 export { PROVINCES };
@@ -86,12 +86,6 @@ export function slugify(name: string): string {
     .slice(0, 40)
     .replace(/-+$/g, "");
   return base.length >= 3 ? base : `colegio-${base || "novo"}`;
-}
-
-/** NIF angolano: 10 dígitos (empresas) ou até 14 caracteres alfanuméricos. */
-export function normalizeNif(raw: string): string | null {
-  const nif = raw.replace(/[\s.-]/g, "").toUpperCase();
-  return /^[0-9A-Z]{9,14}$/.test(nif) && /\d{6,}/.test(nif) ? nif : null;
 }
 
 export function validateSchoolData(input: SchoolData, defaultCountryCode: string): Result<SchoolData, SchoolError> {

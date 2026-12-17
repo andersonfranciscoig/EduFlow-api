@@ -1,3 +1,4 @@
+import { normalizeNif } from "../../../../../../../libs/kernel/src/domain/angola";
 import { fail, ok, type Result } from "../../../../../../../libs/kernel/src/domain/Result";
 import { schoolError, type SchoolError } from "./errors";
 import type { SchoolLogo } from "./logo";
@@ -27,6 +28,7 @@ export type SchoolActivityType =
   | "SCHOOL_REACTIVATED"
   | "LOGO_CHANGED"
   | "LOGO_REMOVED"
+  | "NIF_CHANGED"
   | "SUPPORT_ACCESS_REQUESTED"
   | "PARTNER_CONTRACT_STARTED"
   | "PARTNER_CONTRACT_ENDED"
@@ -257,6 +259,18 @@ export class School {
     this.props.ownerEmail = email;
     this.props.ownerEmailDeadline = null;
     this.record("OWNER_EMAIL_CHANGED", null, now, { from: previous, to: email });
+    return ok(undefined);
+  }
+
+  /** Corrige o NIF do registo (equipa, com motivo). O colégio volta a confirmar os seus dados fiscais. */
+  changeNif(raw: string, reason: string, staffId: string, now: Date): Result<void, SchoolError> {
+    const nif = normalizeNif(raw);
+    if (!nif) return fail(schoolError("INVALID_SCHOOL_DATA", "NIF inválido."));
+    if (nif === this.props.nif) return fail(schoolError("INVALID_STATE", "Este já é o NIF do colégio."));
+    const text = reason.trim();
+    if (text.length < 5) return fail(schoolError("INVALID_STATE", "Indique o motivo."));
+    this.record("NIF_CHANGED", staffId, now, { from: this.props.nif, to: nif, reason: text });
+    this.props.nif = nif;
     return ok(undefined);
   }
 

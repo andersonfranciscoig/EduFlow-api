@@ -57,10 +57,23 @@ export function migrationFiles(kind: "platform" | "tenant") {
     .map((name) => ({ name, sql: readFileSync(path.join(dir, name, "migration.sql"), "utf8") }));
 }
 
-export async function createDatabase(kind: "platform" | "tenant"): Promise<TestDatabase> {
+/** Aplica as migrações em falta: `from` (inclusive) e/ou só até `before` (exclusive). */
+export async function applyMigrations(db: { client: Client }, kind: "platform" | "tenant", range: { from?: string; before?: string } = {}) {
+  for (const m of migrationFiles(kind)) {
+    if ((range.from && m.name < range.from) || (range.before && m.name >= range.before)) continue;
+    try {
+      await db.client.query(m.sql);
+    } catch (e) {
+      throw new Error(`Migração ${kind}/${m.name}: ${(e as Error).message}`);
+    }
+  }
+}
+
+export async function createDatabase(kind: "platform" | "tenant", range: { before?: string } = {}): Promise<TestDatabase> {
   const name = `${PREFIX}${kind}_${randomBytes(5).toString("hex")}`;
   await withAdmin((c) => c.query(`CREATE DATABASE "${name}"`));
-  const client = new Client({ connectionString: urlOf(name) });
+  // as colunas são TIMESTAMP sem fuso e a aplicação (Prisma) grava em UTC: aqui também
+  const client = new Client({ connectionString: urlOf(name), options: "-c timezone=UTC" });
   const drop = async () => {
     await client.end().catch(() => undefined);
     // o nome vem sempre daqui; o prefixo impede apagar outra coisa por engano
@@ -68,13 +81,7 @@ export async function createDatabase(kind: "platform" | "tenant"): Promise<TestD
   };
   try {
     await client.connect();
-    for (const m of migrationFiles(kind)) {
-      try {
-        await client.query(m.sql);
-      } catch (e) {
-        throw new Error(`Migração ${kind}/${m.name}: ${(e as Error).message}`);
-      }
-    }
+    await applyMigrations({ client }, kind, range);
   } catch (e) {
     await drop();
     throw e;

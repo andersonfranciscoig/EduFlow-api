@@ -41,6 +41,10 @@ if [ ! -f secrets/telemetry-panel.key ] || [ "$FORCE" = "--force" ]; then
   openssl pkey -in secrets/telemetry-panel.key -pubout -out secrets/telemetry-panel.pub
   echo "✓ chave telemetry-panel (RSA 3072) — URL de leitura da telemetria; privada só no platform-api"
 fi
+if [ ! -f secrets/fiscal-credentials.key ]; then # nunca regenerar: as credenciais fiscais guardadas ficariam ilegíveis
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/fiscal-credentials.key 2>/dev/null
+  echo "✓ chave fiscal-credentials (RSA 3072) — cofre das credenciais fiscais dos colégios; só school-api"
+fi
 if [ ! -f secrets/mfa.key ] || [ "$FORCE" = "--force" ]; then
   openssl rand -base64 32 > secrets/mfa.key
   echo "✓ chave mfa (AES-256) — cifra os segredos da 2FA; só platform-api"
@@ -167,6 +171,7 @@ TENANT_CREDENTIALS_PRIVATE_KEY_FILE=secrets/tenant-credentials.key
 SCHOOL_JWT_PRIVATE_KEY_FILE=secrets/school-jwt.key
 SCHOOL_JWT_PUBLIC_KEY_FILE=secrets/school-jwt.pub
 SCHOOL_MFA_KEY_FILE=secrets/school-mfa.key
+FISCAL_CREDENTIALS_PRIVATE_KEY_FILE=secrets/fiscal-credentials.key
 SUPPORT_TICKET_PUBLIC_KEY_FILE=secrets/support-ticket.pub
 JWT_EXPIRES_IN_SECONDS=28800
 DEFAULT_PHONE_COUNTRY_CODE="244"
