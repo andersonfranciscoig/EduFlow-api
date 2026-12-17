@@ -3,7 +3,7 @@
 Nada disto foi aplicado em produção. Os passos são para quando o PR final for aprovado.
 
 1. **Permissões da plataforma:** voltar a aplicar `infra/db/grants.sql`. O `school-api` passa a ler `nif`, `province`, `municipality` e `address` de `schools`.
-2. **Chave do cofre:** gerar uma chave RSA de 3072 bits, só para isto, e guardá-la como Secret File do `eduflow-school-api`:
+2. **Chave do cofre:** correr `bash scripts/prod/gen-secrets.sh` (cria só o que falta) e carregar `secrets-prod/school-api/fiscal-credentials.key` como Secret File do `eduflow-school-api`:
    - ficheiro `/etc/secrets/fiscal-credentials.key`;
    - variável `FISCAL_CREDENTIALS_PRIVATE_KEY_FILE` com esse caminho;
    - uma cópia guardada fora do servidor. **Se a chave se perder, as credenciais guardadas ficam ilegíveis.**
