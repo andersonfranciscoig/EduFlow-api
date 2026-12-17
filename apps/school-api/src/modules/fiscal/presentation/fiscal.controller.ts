@@ -20,7 +20,7 @@ const FISCAL_HTTP: Partial<Record<FiscalErrorCode, HttpStatus>> = {
   NOT_FOUND: HttpStatus.NOT_FOUND,
   INVALID_STATE: HttpStatus.CONFLICT,
   ALREADY_EXISTS: HttpStatus.CONFLICT,
-  MFA_REQUIRED: HttpStatus.FORBIDDEN,
+  MFA_STEP_UP_REQUIRED: HttpStatus.FORBIDDEN,
   VAULT_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
   PLATFORM_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
 };
@@ -128,8 +128,8 @@ export class FiscalController {
   @Get("credentials")
   @RequirePermission("finance.fiscal.view", "finance.fiscal.credentials")
   @ApiOperation({ summary: "Credenciais registadas (nunca os segredos)" })
-  credentials(@CurrentTenant() t: TenantContext) {
-    return this.fiscal.credentials(repo(t));
+  credentials(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess) {
+    return this.fiscal.credentials(repo(t), actorOf(u));
   }
 
   @Post("credentials/signing-key")

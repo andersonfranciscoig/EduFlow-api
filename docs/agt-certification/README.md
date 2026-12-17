@@ -16,7 +16,8 @@ Preparação técnica da plataforma EduFlow para a facturação electrónica da 
 | Módulo 1 · Testes automatizados | Concluído (`agt/m1-testes`) |
 | Módulo 2 · Contexto fiscal | Estrutura concluída, sem ligação à AGT (`agt/m2-contexto-fiscal`) |
 | Módulos 3, 4 e 5 | **Parados** à espera da documentação da AGT e do contabilista |
-| Módulos 6 e 7 | Por iniciar |
+| Módulo 6 · Ecrãs (parte já possível) | Portal: Finanças → Dados fiscais. Painel: corrigir o NIF na ficha do colégio |
+| Módulo 7 | Por iniciar |
 
 ## Documentos
 
@@ -38,8 +39,8 @@ Os restantes documentos previstos (integração, criptografia, documentos fiscai
 | N.º | Estado |
 |---|---|
 | NC-07 (contexto do emitente) | Resolvida |
-| NC-08 (corrigir o NIF) | Resolvida na API; falta o ecrã no painel da equipa |
-| NC-09 (NIF de quem paga) | Estrutura e API prontas; falta o ecrã e a ligação à emissão |
+| NC-08 (corrigir o NIF) | Resolvida (API e painel) |
+| NC-09 (NIF de quem paga) | Estrutura, API e ecrã prontos; falta a ligação à emissão (módulo 3) |
 | NC-10 (estabelecimentos) | Resolvida |
 | NC-15 (permissões fiscais e suporte) | Resolvida |
 | NC-16 (testes e CI) | Resolvida; a CI corre pela primeira vez no PR final |

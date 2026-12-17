@@ -17,6 +17,7 @@ import {
   maskLogin,
   MIN_KEY_BITS,
   OPEN_ENVIRONMENTS,
+  PROVINCES,
   type PayerInput,
 } from "../domain/fiscal";
 import { type FiscalVault, readSigningKey } from "../infrastructure/fiscal-vault";
@@ -38,7 +39,7 @@ export interface PlatformIdentity {
   address: string;
 }
 const PAGE_SIZE = 30;
-const MFA = "Por segurança, saia e volte a entrar com a verificação em dois passos antes de mexer nas credenciais fiscais.";
+const MFA = "Confirme o código da verificação em dois passos para mexer nas credenciais fiscais.";
 
 /**
  * Prepara o contexto fiscal de cada colégio: emitente, estabelecimentos, quem paga e credenciais.
@@ -64,6 +65,7 @@ export class FiscalContext {
       integration: "NOT_AVAILABLE" as const,
       status: entityStatus(entity, platform.nif),
       nif: platform.nif,
+      provinces: PROVINCES,
       entity: entity
         ? { nif: entity.nif, legalName: entity.legalName, tradeName: entity.tradeName, province: entity.province, municipality: entity.municipality, address: entity.address, confirmedAt: entity.confirmedAt?.toISOString() ?? null, updatedAt: entity.updatedAt.toISOString() }
         : null,
@@ -141,8 +143,10 @@ export class FiscalContext {
 
   // ============================================================ credenciais
 
-  async credentials(repo: PrismaFiscalRepository) {
+  async credentials(repo: PrismaFiscalRepository, actor: FiscalActor) {
     return {
+      /** false: antes de mexer, pede-se o código da 2FA (POST v1/auth/mfa/step-up) */
+      mfaFresh: actor.mfaFresh,
       vaultReady: this.vault.ready,
       environments: OPEN_ENVIRONMENTS.map((value) => ({ value, label: ENVIRONMENTS[value] })),
       items: (await repo.credentials()).map((c) => ({
@@ -162,7 +166,7 @@ export class FiscalContext {
   }
 
   private ready(actor: FiscalActor, environment: FiscalEnvironment): Result<true, FiscalError> {
-    if (!actor.mfaFresh) return fail(fiscalError("MFA_REQUIRED", MFA));
+    if (!actor.mfaFresh) return fail(fiscalError("MFA_STEP_UP_REQUIRED", MFA));
     if (!OPEN_ENVIRONMENTS.includes(environment)) return fail(fiscalError("INVALID_STATE", "Ainda não se podem guardar credenciais de produção."));
     if (!this.vault.ready) return fail(fiscalError("VAULT_UNAVAILABLE", "O cofre das credenciais fiscais ainda não está configurado. Fale com a EduFlow."));
     return ok(true as const);
@@ -193,7 +197,7 @@ export class FiscalContext {
   }
 
   async retireCredential(repo: PrismaFiscalRepository, actor: FiscalActor, id: string, rawReason: string): R<{ retired: true }> {
-    if (!actor.mfaFresh) return fail(fiscalError("MFA_REQUIRED", MFA));
+    if (!actor.mfaFresh) return fail(fiscalError("MFA_STEP_UP_REQUIRED", MFA));
     const reason = checkReason(rawReason);
     if (!reason.ok) return reason;
     const done = await repo.retireCredential(id, reason.value, this.entry(actor, "FISCAL_CREDENTIAL_RETIRED", id, { reason: reason.value }));

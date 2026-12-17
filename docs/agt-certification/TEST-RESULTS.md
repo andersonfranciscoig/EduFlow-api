@@ -21,9 +21,15 @@ Para repetir: `pnpm test` e `pnpm typecheck`.
 | Históricos | A migração não muda nenhuma tabela, regra, trigger ou linha que já existisse; o histórico fiscal não se altera nem se apaga |
 | Operações financeiras | Validar, anular com motivo e conservar o histórico, pagamentos em simultâneo, transacção repetida, total desactualizado |
 
+## Ecrãs (módulo 6)
+
+Percorridos num navegador, com o `school-api` e o `platform-api` de teste e dados inventados:
+
+- **Portal:** gravar o emitente, juntar a sede, confirmar, NIF de quem paga (inválido e válido), código da 2FA, guardar e retirar uma chave e ver o histórico; também em ecrã de telemóvel. Sem erros na consola.
+- **Painel:** corrigir o NIF (inválido e válido) e ver o histórico.
+- `tsc`, lint e build de produção dos dois, em cópias.
+
 ## O que ainda não está coberto
 
-- A rota `POST v1/platform/schools/:id/nif`: só a regra de domínio foi testada, não o pedido HTTP.
-- A recusa de uma sessão de suporte nas rotas fiscais: só se testou que o suporte não tem essas permissões.
 - A CI ainda não correu: arranca com o primeiro PR.
 - Cálculo fiscal, séries, assinaturas e serviços da AGT: ainda não existem. **Não houve nenhum contacto com a AGT.**

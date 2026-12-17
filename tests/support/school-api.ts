@@ -5,6 +5,8 @@ import path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { encryptSecret } from "../../libs/kernel/src/infrastructure/keys";
+import { SecretBox } from "../../libs/kernel/src/infrastructure/secret-box";
+import { totp } from "../../libs/kernel/src/infrastructure/totp";
 import { applyPlatformGrants, createDatabase, dbServer, type TestDatabase } from "./db";
 import { pemPair } from "./keys";
 
@@ -17,6 +19,8 @@ export interface TestSchool {
 export interface TestUser {
   id: string;
   token: string;
+  /** segredo da app de 2FA (para gerar códigos) */
+  mfaSecret: string;
 }
 export interface Reply {
   status: number;
@@ -32,9 +36,12 @@ export interface Reply {
 export class SchoolApiHarness {
   private constructor(
     private readonly app: INestApplication,
-    private readonly base: string,
+    /** .../api/v1 */
+    readonly base: string,
     private readonly dir: string,
     private readonly jwt: JwtService,
+    private readonly supportJwt: JwtService,
+    private readonly mfa: SecretBox,
     readonly platform: TestDatabase,
     readonly schools: [TestSchool, TestSchool],
   ) {}
@@ -51,6 +58,7 @@ export class SchoolApiHarness {
       const credentials = pemPair("rsa");
       const jwtKeys = pemPair("ec");
       const support = pemPair("ec");
+      const mfaKey = randomBytes(32).toString("base64");
 
       const [platform, dbA, dbB] = await Promise.all([createDatabase("platform"), createDatabase("tenant"), createDatabase("tenant")]);
       opened.push(platform, dbA, dbB);
@@ -81,7 +89,7 @@ export class SchoolApiHarness {
         TENANT_CREDENTIALS_PRIVATE_KEY_FILE: file("tenant.key", credentials.privateKey),
         SCHOOL_JWT_PRIVATE_KEY_FILE: file("jwt.key", jwtKeys.privateKey),
         SCHOOL_JWT_PUBLIC_KEY_FILE: file("jwt.pub", jwtKeys.publicKey),
-        SCHOOL_MFA_KEY_FILE: file("mfa.key", randomBytes(32).toString("base64")),
+        SCHOOL_MFA_KEY_FILE: file("mfa.key", mfaKey),
         SUPPORT_TICKET_PUBLIC_KEY_FILE: file("support.pub", support.publicKey),
         EMAIL_PROVIDER: "console",
         HR_FILE_STORAGE: "local",
@@ -97,7 +105,7 @@ export class SchoolApiHarness {
       await app.listen(0, "127.0.0.1");
       const { port } = app.getHttpServer().address() as { port: number };
       const jwt = new JwtService({ privateKey: jwtKeys.privateKey, signOptions: { algorithm: "ES256" } });
-      return new SchoolApiHarness(app, `http://127.0.0.1:${port}/api/v1`, dir, jwt, platform, schools);
+      return new SchoolApiHarness(app, `http://127.0.0.1:${port}/api/v1`, dir, jwt, new JwtService({ privateKey: support.privateKey, signOptions: { algorithm: "ES256" } }), new SecretBox(mfaKey), platform, schools);
     } catch (e) {
       await Promise.all(opened.map((d) => d.drop()));
       rmSync(dir, { recursive: true, force: true });
@@ -109,18 +117,28 @@ export class SchoolApiHarness {
   async signIn(school: TestSchool, o: { role?: string; owner?: boolean; permissions?: string[]; mfaMinutesAgo?: number } = {}): Promise<TestUser> {
     const id = randomUUID();
     const sid = randomUUID();
+    const mfaSecret = totp.generateSecret();
     const role = o.role ?? "DIRETOR";
     const c = school.db.client;
     await c.query(
       `INSERT INTO school_users (id, full_name, email, password_hash, role, status, is_owner, mfa_secret_ciphertext, mfa_enabled_at, updated_at)
-       VALUES ($1, 'Pessoa de Teste', $2, 'x', $3::"SchoolRole", 'ACTIVE', $4, 'x', now(), now())`,
-      [id, `${id}@exemplo.ao`, role, o.owner ?? false],
+       VALUES ($1, 'Pessoa de Teste', $2, 'x', $3::"SchoolRole", 'ACTIVE', $4, $5, now(), now())`,
+      [id, `${id}@exemplo.ao`, role, o.owner ?? false, this.mfa.encrypt(mfaSecret)],
     );
     for (const p of o.permissions ?? []) await c.query(`INSERT INTO school_user_permissions (user_id, permission, granted_at) VALUES ($1, $2, now())`, [id, p]);
     const mfa = new Date(Date.now() - (o.mfaMinutesAgo ?? 0) * 60_000).toISOString();
     await c.query(`INSERT INTO school_sessions (id, user_id, created_at, last_seen_at, expires_at, mfa_verified_at) VALUES ($1, $2, $3, now(), now() + interval '8 hours', $3)`, [sid, id, mfa]);
     const token = await this.jwt.signAsync({ sub: id, sid, tid: school.id, name: "Pessoa de Teste", role }, { issuer: "eduflow:school", audience: "eduflow:school-user", expiresIn: 3600 });
-    return { id, token };
+    return { id, token, mfaSecret };
+  }
+
+  /** Uma sessão de suporte EduFlow, aberta com um bilhete de emergência assinado pela "plataforma". */
+  async supportSession(school: TestSchool, mode: "READ" | "WRITE"): Promise<string> {
+    const ticket = await this.supportJwt.signAsync(
+      { jti: randomUUID(), sub: randomUUID(), tid: school.id, name: "Suporte de Teste", email: null, mode, emergency: true, reason: "teste automatizado" },
+      { issuer: "eduflow:platform", audience: "eduflow:school-support-ticket", expiresIn: 60 },
+    );
+    return (await this.call("POST", "/auth/support/exchange", { school, body: { ticket } })).body.accessToken;
   }
 
   async call(method: string, url: string, o: { school: TestSchool; token?: string; body?: unknown; form?: FormData }): Promise<Reply> {

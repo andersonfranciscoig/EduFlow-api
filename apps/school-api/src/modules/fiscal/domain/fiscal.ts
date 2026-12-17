@@ -8,10 +8,12 @@ import { fail, ok, type Result } from "../../../../../../libs/kernel/src/domain/
  * Aqui NÃO há regras de emissão, códigos de IVA, séries nem numeração: dependem da documentação da AGT
  * e da validação contabilística (docs/agt-certification/OPEN-QUESTIONS.md).
  */
-export type FiscalErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "INVALID_STATE" | "ALREADY_EXISTS" | "MFA_REQUIRED" | "VAULT_UNAVAILABLE" | "PLATFORM_UNAVAILABLE";
+export type FiscalErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "INVALID_STATE" | "ALREADY_EXISTS" | "MFA_STEP_UP_REQUIRED" | "VAULT_UNAVAILABLE" | "PLATFORM_UNAVAILABLE";
 export type FiscalError = DomainError<FiscalErrorCode>;
 export const fiscalError = (code: FiscalErrorCode, message: string, meta?: Record<string, unknown>): FiscalError => new DomainError(code, message, meta);
 const invalid = (message: string) => fail(fiscalError("INVALID_INPUT", message));
+
+export { PROVINCES };
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
