@@ -331,3 +331,17 @@ registo ─▶ PENDING_REVIEW ─(equipa valida + escolhe pagamento)─▶ AWAIT
 
 A confirmação por referência é hoje simulada (`POST /v1/schools/me/payment/simulate-reference`),
 pronta para receber o webhook de um gateway real.
+
+## Testes
+
+```bash
+pnpm test              # prepara, corre os unitários e os de integração
+pnpm test:build && pnpm test:unit
+pnpm typecheck         # verifica os tipos (código e testes)
+```
+
+- **Unitários** (`tests/unit`): regras puras, sem base de dados.
+- **Integração** (`tests/integration`): arrancam o school-api verdadeiro. Cada um cria as suas bases de dados
+  (`eduflow_test_*`), aplica as migrações reais e apaga-as no fim. Só aceitam um PostgreSQL local (o do
+  `docker compose`, ou o de `TEST_DATABASE_ADMIN_URL`).
+- A CI (`.github/workflows/ci.yml`) corre as fronteiras, os tipos e os testes em cada PR.
