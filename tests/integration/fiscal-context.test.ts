@@ -35,6 +35,7 @@ test("o NIF do emitente vem da plataforma; enviado no pedido é recusado", async
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.equal(first.body.status, "NOT_CONFIGURED");
   assert.equal(first.body.nif, A.nif);
+  assert.ok(first.body.provinces.includes("Luanda"));
   assert.equal(first.body.integration, "NOT_AVAILABLE");
 
   const forged = await api.call("PUT", `${F}/entity`, { school: A, token: u.token, body: { ...entity, nif: B.nif } });
@@ -143,7 +144,7 @@ test("credenciais: pedem 2FA recente, só homologação, ficam seladas e nunca a
   };
   try {
     const stale = await call(old.token, "/signing-key", key);
-    assert.equal(stale.body.code, "MFA_REQUIRED", JSON.stringify(stale));
+    assert.equal(stale.body.code, "MFA_STEP_UP_REQUIRED", JSON.stringify(stale));
     assert.equal((await call(u.token, "/signing-key", { ...key, environment: "PRODUCAO" })).status, 409);
     assert.equal((await call(u.token, "/signing-key", { ...key, privateKey: privateKey.replace("PRIVATE", "PUBLIC") })).status, 422);
     const added = await call(u.token, "/signing-key", key);

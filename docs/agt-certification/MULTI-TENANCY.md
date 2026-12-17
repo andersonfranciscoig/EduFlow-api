@@ -32,6 +32,10 @@ Módulo `apps/school-api/src/modules/fiscal`, migração `0059_fiscal_context`. 
 | GET, PUT | `/payers`, `/payers/:id` | `finance.fiscal.payers` |
 | GET, POST | `/credentials`, `/credentials/signing-key`, `/credentials/api-login`, `/credentials/:id/retire` | `finance.fiscal.credentials` |
 
+Antes de guardar ou retirar uma credencial, o portal pede o código da 2FA sem sair da sessão (`POST v1/auth/mfa/step-up`, válido 10 minutos; os erros contam para o bloqueio da conta).
+
+**Ecrãs:** no portal, Finanças → Dados fiscais (Emitente, Estabelecimentos, Quem paga, Credenciais e Histórico, cada passo só para quem tem a permissão). No painel da equipa, “Corrigir” junto ao NIF na ficha do colégio.
+
 O responsável do colégio tem todas as permissões, como nas outras áreas. Os outros só têm as que ele lhes der. Professores e sessões de suporte EduFlow não entram.
 
 ## Deixado de fora de propósito
