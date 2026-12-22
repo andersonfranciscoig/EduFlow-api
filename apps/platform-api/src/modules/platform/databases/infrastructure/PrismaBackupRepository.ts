@@ -21,6 +21,8 @@ export async function backupViews(db: Db, rows: BackupRow[]): Promise<BackupView
     requestedBy: r.requestedById ? (names.get(r.requestedById) ?? null) : null,
     createdAt: r.createdAt,
     completedAt: r.completedAt,
+    verifiedAt: r.verifiedAt,
+    verifyError: r.verifyError,
   }));
 }
 

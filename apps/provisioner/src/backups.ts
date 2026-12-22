@@ -186,8 +186,7 @@ export async function migrateAllTenants(ctx: MaintenanceContext) {
 }
 
 /** Agenda a cópia automática de cada colégio sem cópia nas últimas EVERY_HOURS horas. */
-export async function scheduleAutomaticBackups(ctx: MaintenanceContext) {
-  const hours = BACKUP_POLICY.EVERY_HOURS;
+export async function scheduleAutomaticBackups(ctx: MaintenanceContext, hours: number = BACKUP_POLICY.EVERY_HOURS) {
   const created = await ctx.platform.$executeRaw`
     INSERT INTO database_backups (id, school_id, server_id, trigger, status, created_at)
     SELECT gen_random_uuid(), td.school_id, td.server_id, 'AUTOMATIC', 'PENDING', now()
@@ -210,9 +209,15 @@ export async function applyRetention(ctx: MaintenanceContext) {
   const old = await ctx.platform.$queryRaw<{ id: string; storage_key: string }[]>`
     SELECT id::text, storage_key FROM database_backups
     WHERE status = 'DONE' AND storage_key IS NOT NULL AND completed_at < now() - make_interval(days => ${BACKUP_POLICY.RETENTION_DAYS}::int)
+      -- a cópia mais recente de cada colégio e a última reposta com sucesso nunca se apagam
+      -- (se as cópias falharem durante semanas, fica sempre uma boa)
+      AND id NOT IN (SELECT DISTINCT ON (school_id) id FROM database_backups WHERE status = 'DONE' ORDER BY school_id, completed_at DESC)
+      AND id NOT IN (SELECT DISTINCT ON (school_id) id FROM database_backups WHERE status = 'DONE' AND verified_at IS NOT NULL ORDER BY school_id, verified_at DESC)
     LIMIT 200`;
-  if (!old.length) return;
-  await ctx.store.delete(old.map((o) => o.storage_key));
-  await ctx.platform.$executeRaw`UPDATE database_backups SET status = 'DELETED' WHERE id = ANY(${old.map((o) => o.id)}::uuid[])`;
-  ctx.log(`${old.length} cópia(s) antiga(s) apagada(s) (retenção de ${BACKUP_POLICY.RETENTION_DAYS} dias)`);
+  // só as que este armazenamento consegue apagar (as de outro ficam para quem as tem)
+  const mine = old.filter((o) => ctx.store.owns(o.storage_key));
+  if (!mine.length) return;
+  await ctx.store.delete(mine.map((o) => o.storage_key));
+  await ctx.platform.$executeRaw`UPDATE database_backups SET status = 'DELETED' WHERE id = ANY(${mine.map((o) => o.id)}::uuid[])`;
+  ctx.log(`${mine.length} cópia(s) antiga(s) apagada(s) (retenção de ${BACKUP_POLICY.RETENTION_DAYS} dias)`);
 }

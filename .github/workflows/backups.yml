@@ -1,0 +1,79 @@
+name: Cópias de segurança
+
+# Todos os dias às 02:30 UTC (03:30 em Luanda) e à mão (Actions → Cópias de segurança → Run workflow).
+# Faz as cópias de produção (cifradas, para o UploadThing), aplica a retenção e testa a reposição
+# de cada colégio numa BD temporária DESTE runner. Se algo falhar, o job falha e o GitHub avisa por email.
+# Os logs são públicos (repositório público): o comando não escreve nomes, endereços nem segredos.
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backups
+  cancel-in-progress: false
+
+jobs:
+  copias:
+    # só no repositório original e sempre com o código do main
+    if: github.repository == 'andersonfranciscoig/EduFlow-api' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      # servidor descartável: só para o teste de reposição (desaparece no fim do job)
+      scratch:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: verify
+          POSTGRES_PASSWORD: verify
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U verify" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run db:generate
+      - run: pnpm run build
+      # pg_dump/pg_restore 18 (o Neon usa PG 18)
+      - run: docker pull -q postgres:18-alpine
+      - name: Segredos para ficheiros temporários
+        env:
+          SERVER_KEY: ${{ secrets.PROD_SERVER_CREDENTIALS_KEY }}
+          BACKUP_KEY: ${{ secrets.PROD_BACKUP_KEY }}
+          UT_TOKEN: ${{ secrets.BACKUP_UPLOADTHING_TOKEN }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/s"
+          for v in SERVER_KEY BACKUP_KEY UT_TOKEN; do [ -n "${!v}" ] || { echo "::error::falta o segredo $v (ver docs/lancamento/backups.md)"; exit 1; }; done
+          printf '%s\n' "$SERVER_KEY" > "$RUNNER_TEMP/s/server-credentials.key"
+          printf '%s\n' "$BACKUP_KEY" > "$RUNNER_TEMP/s/backup.key"
+          printf '%s' "$UT_TOKEN" > "$RUNNER_TEMP/s/uploadthing.token"
+      - name: Cópias, retenção e teste de reposição
+        env:
+          NODE_ENV: production
+          PROVISIONER_DATABASE_URL: ${{ secrets.PROD_PROVISIONER_DATABASE_URL }}
+          SERVER_CREDENTIALS_PRIVATE_KEY_FILE: ${{ runner.temp }}/s/server-credentials.key
+          BACKUP_KEY_FILE: ${{ runner.temp }}/s/backup.key
+          BACKUP_STORAGE: uploadthing
+          UPLOADTHING_TOKEN_FILE: ${{ runner.temp }}/s/uploadthing.token
+          # plano grátis do UploadThing: ficheiros públicos, mas cifrados (AES-256-GCM) antes de sair
+          UPLOADTHING_ACL: public-read
+          BACKUP_PUBLIC_ENCRYPTED: "true"
+          BACKUP_LOCAL_DIR: ${{ runner.temp }}/sem-pasta-local
+          PG_DUMP_DOCKER_IMAGE: postgres:18-alpine
+          VERIFY_DATABASE_URL: postgresql://verify:verify@localhost:5432/postgres
+        run: node --enable-source-maps dist/apps/provisioner/src/backup-once.js
+      - name: Apagar os segredos temporários
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/s"

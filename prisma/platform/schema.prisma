@@ -698,6 +698,10 @@ model DatabaseBackup {
   createdAt     DateTime      @default(now()) @map("created_at")
   startedAt     DateTime?     @map("started_at")
   completedAt   DateTime?     @map("completed_at")
+  /// Última vez que a cópia foi reposta com sucesso numa BD temporária (teste de reposição)
+  verifiedAt    DateTime?     @map("verified_at")
+  /// Porque falhou o último teste de reposição (null = não falhou ou ainda não foi testada)
+  verifyError   String?       @map("verify_error")
 
   restores DatabaseRestore[] @relation("RestoredFrom")
 
