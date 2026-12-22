@@ -368,7 +368,7 @@ export class SchoolPayments {
     });
     const usdMonthly = cents(input.services.reduce((n, s) => n + s.usdMonthly, 0));
     const total = lines.reduce((n, l) => n + l.kz, 0);
-    if (total <= 0) return fail(schoolError("INVALID_STATE", "A fatura do contrato não pode ser 0 Kz."));
+    if (total <= 0) return fail(schoolError("INVALID_STATE", "O pedido de pagamento do contrato não pode ser 0 Kz."));
     return ok({
       id: this.ids.next(),
       number: this.codes.orderNumber(now),

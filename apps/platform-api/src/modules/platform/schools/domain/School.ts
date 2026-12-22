@@ -359,7 +359,7 @@ export class School {
     const order = this.openRenewal;
     if (!order) return fail(schoolError("INVALID_STATE", "Não há nenhuma renovação por pagar."));
     if (order.status === "PROOF_SUBMITTED") return fail(schoolError("INVALID_STATE", "O pagamento já está em validação: já não se pode desistir."));
-    if (order.partner) return fail(schoolError("INVALID_STATE", "Esta fatura do contrato de parceiro foi emitida pela equipa EduFlow: para a alterar, fale com a equipa."));
+    if (order.partner) return fail(schoolError("INVALID_STATE", "Este pedido de pagamento do contrato de parceiro foi emitido pela equipa EduFlow: para a alterar, fale com a equipa."));
     order.status = "CANCELLED";
     this.record("RENEWAL_CANCELLED", null, now, { plan: order.planName, total: order.total });
     return ok(undefined);

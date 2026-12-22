@@ -1717,6 +1717,20 @@ model Payment {
   @@map("payments")
 }
 
+/// Histórico de cada mudança de estado de um pagamento, escrito pela BD (migração 0060; só de acrescentar).
+model PaymentEvent {
+  seq        BigInt   @id @default(autoincrement())
+  paymentId  String   @map("payment_id") @db.Uuid
+  fromStatus String?  @map("from_status")
+  toStatus   String   @map("to_status")
+  actorId    String?  @map("actor_id") @db.Uuid
+  note       String?
+  at         DateTime @default(now())
+
+  @@index([paymentId, seq], map: "payment_events_payment_idx")
+  @@map("payment_events")
+}
+
 model PaymentItem {
   paymentId String @map("payment_id") @db.Uuid
   chargeId  String @map("charge_id") @db.Uuid

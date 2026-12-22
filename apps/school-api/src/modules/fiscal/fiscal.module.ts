@@ -7,6 +7,7 @@ import type { Env } from "../../config/env";
 import { IdentityModule } from "../identity/identity.module";
 import { FiscalContext } from "./application/FiscalContext";
 import { FiscalVault } from "./infrastructure/fiscal-vault";
+import { FiscalEmissionController } from "./presentation/fiscal-emission.controller";
 import { FiscalController } from "./presentation/fiscal.controller";
 
 /**
@@ -15,7 +16,7 @@ import { FiscalController } from "./presentation/fiscal.controller";
  */
 @Module({
   imports: [IdentityModule],
-  controllers: [FiscalController],
+  controllers: [FiscalController, FiscalEmissionController],
   providers: [
     {
       provide: FiscalContext,

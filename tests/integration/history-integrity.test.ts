@@ -9,6 +9,7 @@ import { applyMigrations, createDatabase, type TestDatabase } from "../support/d
  * exatamente as mesmas tabelas, regras e linhas que tinha.
  */
 const FISCAL = "0059_fiscal_context";
+const INTEGRITY = "0060_finance_integrity";
 let db: TestDatabase;
 before(async () => {
   db = await createDatabase("tenant", { before: FISCAL });
@@ -53,9 +54,22 @@ test("a migração fiscal não altera nem apaga nada do que existe", async () =>
 
   const before = { structure: await structure(c), contents: await contents(c) };
   assert.ok(before.contents.payments.startsWith("1:"));
-  await applyMigrations(db, "tenant", { from: FISCAL });
+  await applyMigrations(db, "tenant", { from: FISCAL, before: INTEGRITY });
   assert.deepEqual(await contents(c), before.contents);
   assert.deepEqual(await structure(c), before.structure);
+});
+
+test("a migração de integridade financeira só acrescenta proteções: as linhas que existem ficam iguais", async () => {
+  const c = db.client;
+  const before = { structure: await structure(c), contents: await contents(c) };
+  await applyMigrations(db, "tenant", { from: INTEGRITY });
+  const after = await contents(c);
+  assert.equal(after.payment_events, "0:-", "não inventa eventos para pagamentos antigos");
+  delete after.payment_events;
+  assert.deepEqual(after, before.contents);
+  // o que já existia continua lá (só se acrescentam triggers e a tabela nova)
+  const now = (await structure(c)).map((r) => JSON.stringify(r));
+  for (const r of before.structure) assert.ok(now.includes(JSON.stringify(r)), `desapareceu: ${JSON.stringify(r)}`);
 });
 
 test("os históricos protegidos de documentos e notas continuam com os seus triggers ativos", async () => {

@@ -275,7 +275,7 @@ export class PartnerContracts {
     if (c.renewalRequestedAt) return err("INVALID_STATE", "A renovação já foi pedida: a equipa EduFlow vai rever o contrato.");
     await this.db.partnerContract.update({ where: { id: c.id }, data: { renewalRequestedAt: new Date(), updatedAt: new Date() } });
     await this.activity(schoolId, "PARTNER_RENEWAL_REQUESTED", {});
-    void this.toTeam(`Renovação de contrato de parceiro: ${c.school.name}`, [`${c.school.name} pediu a renovação do contrato de parceiro.`, "Reveja os serviços e os preços e aprove a renovação (a fatura sai logo a seguir)."]);
+    void this.toTeam(`Renovação de contrato de parceiro: ${c.school.name}`, [`${c.school.name} pediu a renovação do contrato de parceiro.`, "Reveja os serviços e os preços e aprove a renovação (o pedido de pagamento sai logo a seguir)."]);
     return ok({ ok: true });
   }
 
@@ -284,7 +284,7 @@ export class PartnerContracts {
     const c = await this.db.partnerContract.findFirst({ where: { schoolId, status: "ACTIVE" }, include: { school: { select: { name: true } } } });
     if (!c) return err("NOT_FOUND", "Este colégio não tem contrato de parceiro ativo.");
     const open = await this.db.subscriptionOrder.findFirst({ where: { schoolId, partnerContractId: c.id, status: { in: ["AWAITING_PAYMENT", "PROOF_SUBMITTED"] } } });
-    if (open) return err("INVALID_STATE", "Há uma fatura do contrato por pagar ou em validação: fale com a equipa EduFlow.");
+    if (open) return err("INVALID_STATE", "Há um pedido de pagamento do contrato por pagar ou em validação: fale com a equipa EduFlow.");
     await this.db.partnerContract.update({ where: { id: c.id }, data: { status: "ENDED", endedAt: new Date(), endedByKind: "SCHOOL", endReason: "O colégio passou a cliente normal.", renewalRequestedAt: null, updatedAt: new Date() } });
     await this.activity(schoolId, "PARTNER_CONTRACT_ENDED", { by: "SCHOOL" });
     void this.toTeam(`Parceiro passou a cliente normal: ${c.school.name}`, [`${c.school.name} terminou o contrato de parceiro e passa a cliente normal (escolhe um plano na renovação).`]);

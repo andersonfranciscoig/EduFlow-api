@@ -49,7 +49,8 @@ export type PaymentErrorCode =
   | "NEEDS_CONFIRMATION"
   | "INVALID_FILE"
   | "STORAGE_UNAVAILABLE"
-  | "PLATFORM_UNAVAILABLE";
+  | "PLATFORM_UNAVAILABLE"
+  | "MFA_STEP_UP_REQUIRED";
 export type PaymentError = DomainError<PaymentErrorCode>;
 export const paymentError = (code: PaymentErrorCode, message: string, meta?: Record<string, unknown>): PaymentError => new DomainError(code, message, meta);
 

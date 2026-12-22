@@ -9,6 +9,10 @@ Preparação técnica da plataforma EduFlow para a facturação electrónica da 
 
 ## Estado
 
+> **Suspenso desde 2026-12-22.** O EduFlow entra em produção em Janeiro de 2027 sem emissão fiscal, que fica
+> bloqueada com o aviso oficial (ver [docs/lancamento](../lancamento/README.md)). Este trabalho e os módulos 1 e 2
+> ficam guardados tal como estão; os módulos 3 a 7 retomam-se depois.
+
 | Fase | Estado |
 |---|---|
 | 1. Auditoria | Concluída a 2026-12-17 |
