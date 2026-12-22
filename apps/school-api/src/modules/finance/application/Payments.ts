@@ -34,6 +34,8 @@ type R<T> = Promise<Result<T, PaymentError>>;
 type Upload = { originalname: string; buffer: Buffer } | undefined;
 export interface PaymentActor {
   id: string;
+  /** 2FA confirmada há menos de 10 minutos (anular uma validação) */
+  mfaFresh: boolean;
   canValidate: boolean;
   canCharge: boolean;
   canConfigure: boolean;
@@ -103,6 +105,8 @@ export function paymentDto(p: PaymentRow, now: Date) {
     decisionNote: p.decisionNote,
     items: p.items.map((i) => ({ chargeId: i.chargeId, label: i.label, kind: i.kind, kindLabel: CHARGE_KINDS[i.kind], amount: i.amount, lateFee: i.lateFee, studentName: i.studentName })),
     students: [...new Set(p.items.map((i) => i.studentName))],
+    /** foi validado e depois anulado (o comprovativo interno fica marcado como anulado) */
+    reversed: p.reversed,
   };
 }
 
@@ -392,6 +396,8 @@ export class Payments {
     const p = await repo.payment(id);
     if (!p) return fail(paymentError("NOT_FOUND", "Pagamento não encontrado."));
     const reversed = p.status === "VALIDATED";
+    // anular o que já foi dado como pago é sensível: pede-se de novo o código da 2FA
+    if (reversed && !actor.mfaFresh) return fail(paymentError("MFA_STEP_UP_REQUIRED", "Confirme o código da verificação em dois passos para anular a validação."));
     const done = await repo.decide(id, [p.status === "VALIDATED" ? "VALIDATED" : "SUBMITTED"], "REJECTED", {
       actorId: actor.id,
       note: reason.value,

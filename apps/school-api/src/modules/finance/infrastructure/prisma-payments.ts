@@ -86,6 +86,8 @@ export interface PaymentRow {
   items: { chargeId: string; label: string; amount: number; lateFee: number; kind: ChargeKind; studentName: string; applicationId: string | null; enrollmentId: string | null }[];
   /** o mesmo ficheiro noutro pagamento (possível engano ou repetição) */
   sameProof: number;
+  /** validado e depois anulado */
+  reversed: boolean;
 }
 export interface NewPayment {
   id: string;
@@ -132,6 +134,7 @@ const PAYMENT = Prisma.raw(`
          p.proof_sha256 AS "proofSha256", p.proof_storage_key AS "proofStorageKey", p.status, p.created_by_kind AS "createdByKind", p.submitted_at AS "submittedAt", p.due_at AS "dueAt",
          u.full_name AS "decidedByName", p.decided_at AS "decidedAt", p.decision_note AS "decisionNote",
          (SELECT count(*) FROM payments p2 WHERE p2.proof_sha256 = p.proof_sha256 AND p2.id <> p.id AND p2.status IN ('SUBMITTED', 'VALIDATED'))::int AS "sameProof",
+         EXISTS (SELECT 1 FROM school_activity sa WHERE sa.subject_id = p.id AND sa.type = 'PAYMENT_REVERSED') AS reversed,
          (SELECT coalesce(json_agg(json_build_object('chargeId', pi.charge_id, 'label', pi.label, 'amount', pi.amount, 'lateFee', pi.late_fee, 'kind', c.kind, 'applicationId', c.application_id, 'enrollmentId', c.enrollment_id,
                    'studentName', coalesce(st.full_name, a.student_data->>'fullName', 'Aluno')) ORDER BY c.due_on NULLS FIRST, pi.label), '[]'::json)
             FROM payment_items pi JOIN charges c ON c.id = pi.charge_id LEFT JOIN students st ON st.id = c.student_id LEFT JOIN applications a ON a.id = c.application_id WHERE pi.payment_id = p.id) AS items

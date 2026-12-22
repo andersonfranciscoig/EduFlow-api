@@ -81,7 +81,7 @@ export class PartnersAdminController {
   @Post("contracts/:id/approve-renewal")
   @HttpCode(HttpStatus.OK)
   @StaffAuth("billing.manage")
-  @ApiOperation({ summary: "Aprovar a renovação pedida pelo colégio (nova data de fim opcional); emite a fatura do próximo período" })
+  @ApiOperation({ summary: "Aprovar a renovação pedida pelo colégio (nova data de fim opcional); emite o pedido de pagamento do próximo período" })
   @ApiBody({ schema: openApi(renewBody) })
   async approveRenewal(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(renewBody)) body: { endsOn: string | null }) {
     return unwrap(await this.partners.approveRenewal(id, body.endsOn), HTTP);
@@ -89,7 +89,7 @@ export class PartnersAdminController {
 
   @Put("exchange-rate")
   @StaffAuth("billing.manage")
-  @ApiOperation({ summary: "Definir o câmbio USD → Kz (vale para as faturas novas; as emitidas guardam a sua taxa)" })
+  @ApiOperation({ summary: "Definir o câmbio USD → Kz (vale para os pedidos de pagamento novos; os emitidos guardam a sua taxa)" })
   @ApiBody({ schema: openApi(rateBody) })
   async rate(@Body(new ZodValidationPipe(rateBody)) body: { rate: number }, @CurrentStaff() staff: StaffAccess) {
     return unwrap(await this.partners.setRate(body.rate, { name: staff.fullName }), HTTP);
@@ -121,7 +121,7 @@ export class PartnersAdminController {
 
   @Put("contracts/:id")
   @StaffAuth("billing.manage")
-  @ApiOperation({ summary: "Alterar os serviços, os preços ou a periodicidade (vale para as próximas faturas)" })
+  @ApiOperation({ summary: "Alterar os serviços, os preços ou a periodicidade (vale para os próximos pedidos de pagamento)" })
   @ApiBody({ schema: openApi(contractBody) })
   async update(@Param("id", uuid) id: string, @Body(new ZodValidationPipe(contractBody)) body: ContractInput) {
     return unwrap(await this.partners.update(id, body), HTTP);
@@ -130,7 +130,7 @@ export class PartnersAdminController {
   @Post("contracts/:id/invoice")
   @HttpCode(HttpStatus.OK)
   @StaffAuth("billing.manage")
-  @ApiOperation({ summary: "Emitir a fatura do próximo período (serviços × meses, em Kz ao câmbio atual); o colégio paga como a subscrição" })
+  @ApiOperation({ summary: "Emitir o pedido de pagamento do próximo período (serviços × meses, em Kz ao câmbio atual); o colégio paga como a subscrição" })
   async invoice(@Param("id", uuid) id: string) {
     return unwrap(await this.partners.issueInvoice(id), HTTP);
   }
@@ -201,7 +201,7 @@ export class PartnerInvitePublicController {
   @Post(":token/accept")
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 15 * 60_000 } })
-  @ApiOperation({ summary: "Aceitar: regista o colégio (já validado) com o email do convite; fica a 1.ª fatura do contrato por pagar" })
+  @ApiOperation({ summary: "Aceitar: regista o colégio (já validado) com o email do convite; fica o 1.º pedido de pagamento do contrato por pagar" })
   @ApiBody({ schema: openApi(acceptBody) })
   async accept(@Param("token", inviteToken) token: string, @Body(new ZodValidationPipe(acceptBody)) body: z.infer<typeof acceptBody>) {
     return unwrap(await this.partners.acceptInvite(token, body), HTTP);

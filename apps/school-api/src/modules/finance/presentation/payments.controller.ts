@@ -39,6 +39,7 @@ export const PAYMENTS_HTTP: Partial<Record<PaymentErrorCode, HttpStatus>> = {
   NEEDS_CONFIRMATION: HttpStatus.CONFLICT,
   STORAGE_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
   PLATFORM_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
+  MFA_STEP_UP_REQUIRED: HttpStatus.FORBIDDEN,
 };
 
 type Upload = { originalname: string; buffer: Buffer } | undefined;
@@ -87,7 +88,7 @@ export function paymentChannels(notifier: Notifier, t: TenantContext): PaymentCh
 }
 export async function paymentActor(t: TenantContext, u: SchoolAccess): Promise<PaymentActor> {
   const p = await permissionsOf(t.db, u);
-  return { id: u.id, canValidate: p.includes("finance.payments.validate"), canCharge: p.includes("finance.charges.manage"), canConfigure: p.includes("finance.settings.manage") };
+  return { id: u.id, mfaFresh: u.mfaFresh, canValidate: p.includes("finance.payments.validate"), canCharge: p.includes("finance.charges.manage"), canConfigure: p.includes("finance.settings.manage") };
 }
 
 /**

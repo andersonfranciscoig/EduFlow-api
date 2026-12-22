@@ -18,8 +18,8 @@ export const PERMISSION_CATALOG = [
   { key: "schools.manage", group: "Colégios", label: "Gerir colégios", description: "Criar, editar e desativar colégios." },
   { key: "staff.view", group: "Equipa", label: "Ver equipa", description: "Consultar os membros da equipa e o seu histórico." },
   { key: "staff.manage", group: "Equipa", label: "Gerir equipa", description: "Aprovar, desativar e atribuir permissões a gestores." },
-  { key: "billing.view", group: "Faturação", label: "Ver faturação", description: "Consultar planos, faturas e pagamentos." },
-  { key: "billing.manage", group: "Faturação", label: "Gerir faturação", description: "Alterar planos, emitir e anular faturas." },
+  { key: "billing.view", group: "Faturação", label: "Ver faturação", description: "Consultar planos, pedidos de pagamento e pagamentos." },
+  { key: "billing.manage", group: "Faturação", label: "Gerir faturação", description: "Alterar planos, emitir e anular pedidos de pagamento." },
   { key: "databases.view", group: "Bases de dados", label: "Ver bases de dados", description: "Consultar servidores, ocupação e testar ligações." },
   { key: "databases.manage", group: "Bases de dados", label: "Gerir bases de dados", description: "Registar servidores, trocar credenciais e atribuir colégios." },
   {
