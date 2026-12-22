@@ -66,9 +66,15 @@ export SERVER_CREDENTIALS_PRIVATE_KEY_FILE="$S/provisioner/server-credentials.ke
 export BACKUP_KEY_FILE="$S/provisioner/backup.key"
 # telemetria (Monitorização): sela o URL de leitura para o painel (a privada só no platform-api)
 export TELEMETRY_PANEL_PUBLIC_KEY_FILE="$S/provisioner/telemetry-panel.pub"
-# cópias numa pasta local (o UploadThing com ficheiros privados exige plano pago)
-export BACKUP_STORAGE=local
+# cópias: no UploadThing (as mesmas do GitHub Actions) se houver token; senão numa pasta local.
+# Plano grátis: ficheiros públicos, mas cifrados (AES-256-GCM) antes de sair. As cópias antigas
+# da pasta local continuam a poder ser repostas a partir daqui.
 export BACKUP_LOCAL_DIR="$S/backups"
+if [ -s "$S/provisioner/uploadthing.token" ]; then
+  export BACKUP_STORAGE=uploadthing UPLOADTHING_TOKEN_FILE="$S/provisioner/uploadthing.token" UPLOADTHING_ACL=public-read BACKUP_PUBLIC_ENCRYPTED=true
+else
+  export BACKUP_STORAGE=local
+fi
 export LOCAL_FALLBACK_SERVER=false
 # pg_dump 18 (o Neon usa PG 18)
 export PG_DUMP_DOCKER_IMAGE=postgres:18-alpine

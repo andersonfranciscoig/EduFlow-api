@@ -14,6 +14,7 @@
     "start:platform": "node --enable-source-maps dist/apps/platform-api/src/main.js",
     "start:school": "node --enable-source-maps dist/apps/school-api/src/main.js",
     "start:provisioner": "node --enable-source-maps dist/apps/provisioner/src/main.js",
+    "backup:once": "node --enable-source-maps dist/apps/provisioner/src/backup-once.js",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "test:build": "node scripts/build-tests.mjs",
     "test:unit": "node --test \"dist-test/tests/unit/*.test.js\"",

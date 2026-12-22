@@ -5,8 +5,8 @@ o que já existe (M1, M2 e `docs/agt-certification/`) fica guardado tal como est
 
 | Fase | Âmbito | Estado |
 |---|---|---|
-| L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Em PR |
-| L2 | Cópias de segurança automáticas, verificação e teste de reposição | Por iniciar |
+| L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Concluída (API #79, portal #78, painel #21) |
+| L2 | Cópias de segurança automáticas, verificação e teste de reposição ([backups.md](backups.md)) | Em PR |
 | L3 | Isolamento entre colégios em todos os módulos | Por iniciar |
 | L4 | Testes operacionais de ponta a ponta | Por iniciar |
 | L5 | Revisão de produção e relatório final | Por iniciar |
