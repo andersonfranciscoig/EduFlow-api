@@ -25,6 +25,7 @@ export const GRADING_HTTP: Partial<Record<GradingErrorCode, HttpStatus>> = {
   IN_USE: HttpStatus.CONFLICT,
   NEEDS_CONFIRMATION: HttpStatus.CONFLICT,
   YEAR_CLOSED: HttpStatus.CONFLICT,
+  DEADLINE_PASSED: HttpStatus.CONFLICT,
 };
 
 const id = new ZodValidationPipe(z.uuid({ error: "Identificador inválido." }));

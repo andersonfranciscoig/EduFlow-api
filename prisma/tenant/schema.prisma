@@ -532,9 +532,67 @@ model ExamSeason {
   createdById    String?   @map("created_by_id") @db.Uuid
   createdAt      DateTime  @map("created_at")
   updatedAt      DateTime  @map("updated_at")
+  /// último dia para lançar as notas das provas da época (null = sem prazo) — migração 0061
+  marksDueOn     DateTime? @map("marks_due_on") @db.Date
 
   @@index([academicYearId, periodPosition, position], map: "exam_seasons_year_idx")
   @@map("exam_seasons")
+}
+
+/// Pedido de um professor para lançar as notas de uma época depois do prazo (migração 0061).
+model MarksDeadlineRequest {
+  id              String    @id @db.Uuid
+  seasonId        String    @map("season_id") @db.Uuid
+  groupId         String    @map("group_id") @db.Uuid
+  subjectId       String    @map("subject_id") @db.Uuid
+  employeeId      String?   @map("employee_id") @db.Uuid
+  requestedById   String?   @map("requested_by_id") @db.Uuid
+  requestedByName String?   @map("requested_by_name")
+  reason          String
+  /// PENDING | APPROVED | REJECTED
+  status          String    @default("PENDING")
+  /// novo prazo (aprovado)
+  dueOn           DateTime? @map("due_on") @db.Date
+  decisionNote    String?   @map("decision_note")
+  decidedById     String?   @map("decided_by_id") @db.Uuid
+  decidedByName   String?   @map("decided_by_name")
+  decidedAt       DateTime? @map("decided_at")
+  createdAt       DateTime  @map("created_at")
+
+  @@index([seasonId, status], map: "marks_deadline_requests_season_idx")
+  @@map("marks_deadline_requests")
+}
+
+/// Atividade de um professor para uma turma: tarefa, atividade de férias ou trabalho (migração 0061).
+model TeacherActivity {
+  id             String   @id @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  groupId        String   @map("group_id") @db.Uuid
+  subjectId      String   @map("subject_id") @db.Uuid
+  employeeId     String?  @map("employee_id") @db.Uuid
+  /// TAREFA | FERIAS | TRABALHO
+  kind           String
+  title          String
+  instructions   String?
+  dueOn          DateTime @map("due_on") @db.Date
+  /// a avaliação criada na caderneta (conta para a avaliação contínua)
+  assessmentId   String?  @map("assessment_id") @db.Uuid
+  fileKey        String?  @map("file_key")
+  fileName       String?  @map("file_name")
+  fileMime       String?  @map("file_mime")
+  fileSize       Int?     @map("file_size")
+  fileSha256     String?  @map("file_sha256")
+  /// PUBLISHED | CANCELLED
+  status         String   @default("PUBLISHED")
+  cancelReason   String?  @map("cancel_reason")
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdByName  String?  @map("created_by_name")
+  createdAt      DateTime @map("created_at")
+  updatedAt      DateTime @map("updated_at")
+
+  @@index([groupId, dueOn(sort: Desc)], map: "teacher_activities_group_idx")
+  @@index([employeeId, dueOn(sort: Desc)], map: "teacher_activities_employee_idx")
+  @@map("teacher_activities")
 }
 
 model ExamSeasonGroup {

@@ -10,6 +10,7 @@ import { applyMigrations, createDatabase, type TestDatabase } from "../support/d
  */
 const FISCAL = "0059_fiscal_context";
 const INTEGRITY = "0060_finance_integrity";
+const ACTIVITIES = "0061_activities_marks_deadline";
 let db: TestDatabase;
 before(async () => {
   db = await createDatabase("tenant", { before: FISCAL });
@@ -62,7 +63,7 @@ test("a migração fiscal não altera nem apaga nada do que existe", async () =>
 test("a migração de integridade financeira só acrescenta proteções: as linhas que existem ficam iguais", async () => {
   const c = db.client;
   const before = { structure: await structure(c), contents: await contents(c) };
-  await applyMigrations(db, "tenant", { from: INTEGRITY });
+  await applyMigrations(db, "tenant", { from: INTEGRITY, before: ACTIVITIES });
   const after = await contents(c);
   assert.equal(after.payment_events, "0:-", "não inventa eventos para pagamentos antigos");
   delete after.payment_events;
@@ -70,6 +71,23 @@ test("a migração de integridade financeira só acrescenta proteções: as linh
   // o que já existia continua lá (só se acrescentam triggers e a tabela nova)
   const now = (await structure(c)).map((r) => JSON.stringify(r));
   for (const r of before.structure) assert.ok(now.includes(JSON.stringify(r)), `desapareceu: ${JSON.stringify(r)}`);
+});
+
+test("a migração das atividades e do prazo das notas só acrescenta: o que existe fica igual", async () => {
+  const c = db.client;
+  const before = { structure: await structure(c), contents: await contents(c) };
+  await applyMigrations(db, "tenant", { from: ACTIVITIES });
+  const after = await contents(c);
+  for (const t of ["marks_deadline_requests", "teacher_activities"]) {
+    assert.equal(after[t], "0:-", `${t} começa vazia`);
+    delete after[t];
+  }
+  assert.deepEqual(after, before.contents);
+  const now = (await structure(c)).map((r) => JSON.stringify(r));
+  for (const r of before.structure) assert.ok(now.includes(JSON.stringify(r)), `desapareceu: ${JSON.stringify(r)}`);
+  // a única coluna nova numa tabela que já existia: o prazo da época (vazio = sem prazo)
+  const { rows } = await c.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'exam_seasons' AND column_name = 'marks_due_on' AND is_nullable = 'YES'");
+  assert.equal(rows[0].n, 1);
 });
 
 test("os históricos protegidos de documentos e notas continuam com os seus triggers ativos", async () => {

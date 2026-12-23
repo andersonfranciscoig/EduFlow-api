@@ -13,6 +13,7 @@ import { FamilyModule } from "./modules/family/family.module";
 import { FiscalModule } from "./modules/fiscal/fiscal.module";
 import { FinanceModule } from "./modules/finance/finance.module";
 import { GradingModule } from "./modules/grading/grading.module";
+import { ActivitiesModule } from "./modules/activities/activities.module";
 import { HrModule } from "./modules/hr/hr.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
@@ -63,6 +64,7 @@ class HealthController {
     AttendanceModule,
     ExamsModule,
     GradingModule,
+    ActivitiesModule,
     DocumentsModule,
     CommunicationModule,
     NotificationsModule,

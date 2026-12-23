@@ -127,6 +127,28 @@ export class Gradebook {
     return ok({ book, model, periods, term });
   }
 
+  /**
+   * O prazo de lançamento das notas de uma prova do calendário: até ao último dia (inclusive) lança-se;
+   * depois, só com um pedido aprovado pela direção pedagógica e até ao novo prazo.
+   */
+  private async deadline(books: Books, e: { seasonId: string | null; marksDueOn: string | null; groupId: string; subjectId: string }): R<void> {
+    if (!e.seasonId || !e.marksDueOn) return ok(undefined);
+    const now = today(this.clock.now());
+    if (now <= e.marksDueOn) return ok(undefined);
+    const until = await books.marksExtension(e.seasonId, e.groupId, e.subjectId);
+    if (until && now <= until) return ok(undefined);
+    const dmy = (d: string) => d.split("-").reverse().join("/");
+    return fail(
+      gradingError(
+        "DEADLINE_PASSED",
+        until
+          ? `O novo prazo (${dmy(until)}) já passou: peça outro à direção pedagógica, com a justificação.`
+          : `O prazo de lançamento das notas desta prova terminou a ${dmy(e.marksDueOn)}. Para lançar, peça um novo prazo à direção pedagógica, com a justificação.`,
+        { seasonId: e.seasonId, groupId: e.groupId, subjectId: e.subjectId, marksDueOn: e.marksDueOn, extendedUntil: until },
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------- listas
 
   /** As cadernetas do professor (e as das turmas que coordena), no ano em curso. */
@@ -210,6 +232,14 @@ export class Gradebook {
     const open = book.yearStatus !== "CLOSED";
     const editable = EDITABLE.includes(term?.status ?? null);
     const validator = role === "COORDINATOR" || !!viewer.canValidate;
+    // o prazo de lançamento de cada época com provas aqui: o dia, se passou e até quando há novo prazo aprovado
+    const deadlines = new Map<string, { dueOn: string; passed: boolean; extendedUntil: string | null; open: boolean }>();
+    for (const e of exams) {
+      if (!e.marksDueOn || deadlines.has(e.seasonId)) continue;
+      const until = await books.marksExtension(e.seasonId, groupId, subjectId);
+      const passed = day > e.marksDueOn;
+      deadlines.set(e.seasonId, { dueOn: e.marksDueOn, passed, extendedUntil: until, open: !passed || (!!until && day <= until) });
+    }
     return ok({
       role,
       can: {
@@ -286,7 +316,7 @@ export class Gradebook {
         revision: a.revision,
         marks: a.marks,
         createdBy: a.createdByName,
-        exam: a.examId ? { id: a.examId, day: a.examDay, cancelled: a.examStatus === "CANCELLED", season: a.seasonName, open: !!a.examDay && a.examDay <= day } : null,
+        exam: a.examId ? { id: a.examId, day: a.examDay, cancelled: a.examStatus === "CANCELLED", season: a.seasonName, open: !!a.examDay && a.examDay <= day, seasonId: a.seasonId, deadline: a.seasonId ? deadlines.get(a.seasonId) ?? null : null } : null,
       })),
       /** as provas do calendário publicado desta turma e disciplina, no período */
       exams: exams.map((e) => ({
@@ -300,6 +330,8 @@ export class Gradebook {
         cancelReason: e.cancelReason,
         assessmentId: e.assessmentId,
         suggested: d ? suggestComponent(d, e.seasonName) : null,
+        seasonId: e.seasonId,
+        deadline: deadlines.get(e.seasonId) ?? null,
       })),
       students: rows,
       stats: {
@@ -582,6 +614,8 @@ export class Gradebook {
       if (e.status === "CANCELLED") return fail(gradingError("INVALID_STATE", "Essa prova foi cancelada."));
       if (e.assessmentId) return fail(gradingError("INVALID_STATE", "Essa prova já está registada na caderneta."));
       if (c.source === "CONTINUOUS") return bad(`Uma prova do calendário não conta na “${c.name}”: escolha o componente das provas.`);
+      const late = await this.deadline(books, { seasonId: e.seasonId, marksDueOn: e.marksDueOn, groupId, subjectId });
+      if (!late.ok) return late;
       if (!clean(name)) name = e.seasonName;
       heldOn = e.day;
     }
@@ -654,6 +688,11 @@ export class Gradebook {
     if (a.examId && input.marks.some((m) => m.state !== null)) {
       if (a.examStatus === "CANCELLED") return fail(gradingError("INVALID_STATE", "Esta prova foi cancelada no calendário: não leva notas (pode apagar a avaliação)."));
       if (a.examDay && a.examDay > today(this.clock.now())) return fail(gradingError("INVALID_STATE", `A prova é a ${a.examDay.split("-").reverse().join("/")}: as notas lançam-se a partir desse dia.`));
+    }
+    // o prazo de lançamento da época (lançar, corrigir ou retirar: depois do prazo, só com pedido aprovado)
+    if (a.examId) {
+      const late = await this.deadline(books, a);
+      if (!late.ok) return late;
     }
     const students = new Set((await books.students(a.groupId)).map((s) => s.id));
     const { min, max } = model.definition.scale;

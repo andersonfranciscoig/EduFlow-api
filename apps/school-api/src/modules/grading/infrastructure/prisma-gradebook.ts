@@ -59,6 +59,9 @@ export interface AssessmentRow {
   examDay: string | null;
   examStatus: string | null;
   seasonName: string | null;
+  /** a época da prova e o prazo de lançamento das notas (null = sem prazo) */
+  seasonId: string | null;
+  marksDueOn: string | null;
 }
 /** Uma prova do calendário publicado, para uma turma e disciplina. */
 export interface CalendarExamRow {
@@ -73,6 +76,9 @@ export interface CalendarExamRow {
   status: string;
   cancelReason: string | null;
   assessmentId: string | null;
+  seasonId: string;
+  /** o último dia para lançar as notas (null = sem prazo) */
+  marksDueOn: string | null;
 }
 export interface MarkRow {
   assessmentId: string;
@@ -188,7 +194,8 @@ const ASSESSMENT = Prisma.sql`
   SELECT a.id, a.academic_year_id AS "yearId", a.group_id AS "groupId", a.subject_id AS "subjectId", a.period_position AS period, a.component_key AS "componentKey",
          a.type_id AS "typeId", t.name AS "typeName", a.name, to_char(a.held_on, 'YYYY-MM-DD') AS "heldOn", a.out_of::float8 AS "outOf", a.weight::float8 AS weight,
          a.revision, (SELECT count(*)::int FROM grading_marks m WHERE m.assessment_id = a.id) AS marks, a.created_at AS "createdAt", u.full_name AS "createdByName",
-         a.exam_id AS "examId", to_char(e.day, 'YYYY-MM-DD') AS "examDay", e.status AS "examStatus", es.name AS "seasonName"
+         a.exam_id AS "examId", to_char(e.day, 'YYYY-MM-DD') AS "examDay", e.status AS "examStatus", es.name AS "seasonName",
+         es.id AS "seasonId", to_char(es.marks_due_on, 'YYYY-MM-DD') AS "marksDueOn"
     FROM grading_assessments a LEFT JOIN grading_types t ON t.id = a.type_id LEFT JOIN school_users u ON u.id = a.created_by_id
     LEFT JOIN exams e ON e.id = a.exam_id LEFT JOIN exam_seasons es ON es.id = e.season_id`;
 
@@ -293,19 +300,28 @@ export class PrismaGradebookRepository {
   calendarExams(yearId: string, groupId: string, subjectId: string, period: number) {
     return this.db.$queryRaw<CalendarExamRow[]>`
       SELECT e.id, s.name AS "seasonName", s.position AS "seasonPosition", to_char(e.day, 'YYYY-MM-DD') AS day, to_char(e.starts_at, 'HH24:MI') AS "startsAt", to_char(e.ends_at, 'HH24:MI') AS "endsAt",
-             e.room, e.format, e.status, e.cancel_reason AS "cancelReason", (SELECT a.id FROM grading_assessments a WHERE a.exam_id = e.id) AS "assessmentId"
+             e.room, e.format, e.status, e.cancel_reason AS "cancelReason", (SELECT a.id FROM grading_assessments a WHERE a.exam_id = e.id) AS "assessmentId",
+             s.id AS "seasonId", to_char(s.marks_due_on, 'YYYY-MM-DD') AS "marksDueOn"
         FROM exams e JOIN exam_seasons s ON s.id = e.season_id
        WHERE s.academic_year_id = ${yearId}::uuid AND s.period_position = ${period} AND s.status = 'PUBLISHED'
          AND e.group_id = ${groupId}::uuid AND e.subject_id = ${subjectId}::uuid
        ORDER BY e.day, e.starts_at, s.position`;
   }
   async calendarExam(id: string) {
-    const r = await this.db.$queryRaw<(CalendarExamRow & { yearId: string; period: number; groupId: string; subjectId: string; seasonStatus: string })[]>`
+    const r = await this.db.$queryRaw<(CalendarExamRow & { yearId: string; period: number; groupId: string; subjectId: string; seasonStatus: string; seasonId: string; marksDueOn: string | null })[]>`
       SELECT e.id, s.name AS "seasonName", s.position AS "seasonPosition", to_char(e.day, 'YYYY-MM-DD') AS day, to_char(e.starts_at, 'HH24:MI') AS "startsAt", to_char(e.ends_at, 'HH24:MI') AS "endsAt",
              e.room, e.format, e.status, e.cancel_reason AS "cancelReason", (SELECT a.id FROM grading_assessments a WHERE a.exam_id = e.id) AS "assessmentId",
-             s.academic_year_id AS "yearId", s.period_position AS period, e.group_id AS "groupId", e.subject_id AS "subjectId", s.status AS "seasonStatus"
+             s.academic_year_id AS "yearId", s.period_position AS period, e.group_id AS "groupId", e.subject_id AS "subjectId", s.status AS "seasonStatus",
+             s.id AS "seasonId", to_char(s.marks_due_on, 'YYYY-MM-DD') AS "marksDueOn"
         FROM exams e JOIN exam_seasons s ON s.id = e.season_id WHERE e.id = ${id}::uuid`;
     return r[0] ?? null;
+  }
+  /** Até quando um pedido aprovado deixa lançar as notas de uma época fora do prazo (null = sem pedido aprovado). */
+  async marksExtension(seasonId: string, groupId: string, subjectId: string) {
+    const r = await this.db.$queryRaw<{ until: string | null }[]>`
+      SELECT to_char(max(due_on), 'YYYY-MM-DD') AS until FROM marks_deadline_requests
+       WHERE season_id = ${seasonId}::uuid AND group_id = ${groupId}::uuid AND subject_id = ${subjectId}::uuid AND status = 'APPROVED'`;
+    return r[0]?.until ?? null;
   }
   notes(groupId: string, subjectId: string, period: number) {
     return this.db.$queryRaw<NoteRow[]>`

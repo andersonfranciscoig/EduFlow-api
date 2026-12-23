@@ -13,6 +13,8 @@ import { NotificationsModule } from "../notifications/notifications.module";
 import { GradebookController } from "./presentation/gradebook.controller";
 import { GradingSettingsController } from "./presentation/grading-settings.controller";
 import { GradeSheetsController } from "./presentation/sheets.controller";
+import { MarksDeadlines } from "./application/MarksDeadlines";
+import { MarksDeadlinesController } from "./presentation/marks-deadlines.controller";
 
 /**
  * Contexto "Avaliação" (na BD de cada colégio): por agora os critérios — modelos com versões,
@@ -23,7 +25,7 @@ import { GradeSheetsController } from "./presentation/sheets.controller";
  */
 @Module({
   imports: [IdentityModule, NotificationsModule],
-  controllers: [GradingSettingsController, GradebookController, GradeSheetsController],
+  controllers: [GradingSettingsController, GradebookController, GradeSheetsController, MarksDeadlinesController],
   providers: [
     { provide: GradingModels, useFactory: () => new GradingModels(uuidGenerator, systemClock) },
     { provide: GradingRules, useFactory: () => new GradingRules(systemClock) },
@@ -33,7 +35,8 @@ import { GradeSheetsController } from "./presentation/sheets.controller";
     { provide: YearResults, useFactory: () => new YearResults(systemClock) },
     { provide: GradeSheets, useFactory: () => new GradeSheets(systemClock) },
     { provide: GradingDashboard, useFactory: () => new GradingDashboard(systemClock) },
+    { provide: MarksDeadlines, useFactory: () => new MarksDeadlines(systemClock) },
   ],
-  exports: [GradingModels, GradingRules, GradingSimulator, Gradebook, GradingNotices, YearResults, GradeSheets, GradingDashboard],
+  exports: [GradingModels, GradingRules, GradingSimulator, Gradebook, GradingNotices, YearResults, GradeSheets, GradingDashboard, MarksDeadlines],
 })
 export class GradingModule {}
