@@ -170,6 +170,29 @@ export class PrismaCardsRepository {
        ORDER BY lower(s.full_name)`;
     return rows.map((r) => ({ ...r, number: formatStudentNumber(r.number) }));
   }
+  /**
+   * Procurar alunos matriculados no ano (para emitir o cartão): pelo nome, pelo n.º de aluno (com ou sem zeros à
+   * esquerda), pelo n.º do Bilhete de Identidade ou pelo email da conta do aluno no portal. No máximo 20.
+   */
+  async searchStudents(yearId: string, q: string) {
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const digits = /^\d{1,9}$/.test(q) ? Number(q) : null;
+    const rows = await this.db.$queryRaw<
+      { id: string; name: string; number: number | null; groupId: string | null; groupName: string | null; grade: number | null; courseName: string | null; hasPhoto: boolean; cardId: string | null; cardNumber: number | null; cardVersion: number | null }[]
+    >`
+      SELECT s.id, s.full_name AS name, s.number, e.group_id AS "groupId", g.name AS "groupName", c.grade, co.name AS "courseName",
+             (ph.storage_key IS NOT NULL) AS "hasPhoto", ac.id AS "cardId", ac.number AS "cardNumber", ac.version AS "cardVersion"
+        FROM enrollments e JOIN students s ON s.id = e.student_id
+        LEFT JOIN school_classes c ON c.id = e.class_id LEFT JOIN courses co ON co.id = c.course_id LEFT JOIN class_groups g ON g.id = e.group_id
+        LEFT JOIN family_accounts fa ON fa.id = s.account_id
+        ${PHOTO_LATERAL}
+        LEFT JOIN student_cards ac ON ac.student_id = s.id AND ac.academic_year_id = ${yearId}::uuid AND ac.status = 'ACTIVE'
+       WHERE e.academic_year_id = ${yearId}::uuid AND e.status = 'ACTIVE'
+         AND (s.full_name ILIKE ${like} OR s.data->>'idNumber' ILIKE ${like} OR fa.email ILIKE ${like} ${digits === null ? Prisma.empty : Prisma.sql`OR s.number = ${digits}`})
+       ORDER BY (s.number IS NOT DISTINCT FROM ${digits}) DESC, lower(s.full_name)
+       LIMIT 20`;
+    return rows.map((r) => ({ id: r.id, name: r.name, number: formatStudentNumber(r.number), groupId: r.groupId, groupName: r.groupName, classLabel: classLabel(r.grade, r.courseName), hasPhoto: r.hasPhoto, card: r.cardId ? { id: r.cardId, number: r.cardNumber, version: r.cardVersion } : null }));
+  }
   /** O aluno para o cartão de um ano (o da turma onde se emite); sem ano, o ano em curso e, sem ele, a matrícula mais recente. */
   async target(studentId: string, yearId: string | null = null): Promise<CardTarget | null> {
     const [r] = await this.db.$queryRaw<{ id: string; name: string; number: number | null; status: string; yearId: string | null; yearName: string | null; endsOn: string | null; grade: number | null; courseName: string | null; groupName: string | null }[]>`

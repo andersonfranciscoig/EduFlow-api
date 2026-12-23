@@ -5,9 +5,9 @@ o que já existe (M1, M2 e `docs/agt-certification/`) fica guardado tal como est
 
 | Fase | Âmbito | Estado |
 |---|---|---|
-| L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Em PR |
-| L2 | Cópias de segurança automáticas, verificação e teste de reposição | Por iniciar |
-| L3 | Isolamento entre colégios em todos os módulos | Por iniciar |
+| L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Concluída |
+| L2 | Cópias de segurança automáticas, verificação e teste de reposição | Em PR |
+| L3 | Isolamento entre colégios em todos os módulos | Em PR |
 | L4 | Testes operacionais de ponta a ponta | Por iniciar |
 | L5 | Revisão de produção e relatório final | Por iniciar |
 
@@ -54,3 +54,36 @@ Os pedidos de pagamento da própria EduFlow (subscrições e contratos de parcei
 ### Testes
 
 `tests/integration/finance-integrity.test.ts` e `tests/integration/history-integrity.test.ts`, numa base de dados local de teste.
+
+## L3 · Isolamento entre colégios
+
+Cada colégio tem a sua base de dados; o colégio vem do cabeçalho `X-Tenant` (ou do subdomínio) e o token
+leva o identificador do colégio (`tid`). O `SchoolAuthGuard` recusa (401) um token de outro colégio antes de
+qualquer consulta.
+
+`tests/integration/tenant-isolation-modules.test.ts` (base de dados local) confirma:
+
+| O quê | Como |
+|---|---|
+| O token só vale no seu colégio | Uma rota de cada área (alunos, inscrições, RH, documentos, cartões, comunicação, finanças, fiscal, utilizadores, avisos): funciona em A, 401 em B |
+| Suporte EduFlow | A sessão de suporte aberta para A é recusada em B |
+| Os dados de A não existem em B | Com um token válido de B: aluno, funcionário, pedido de documento (ficha, ficheiro, pré-visualização, correção, notas), pagamento e comprovativo de A dão 404; nada muda em A |
+| Mesmos identificadores nos dois colégios | B recebe os mesmos ids de ano, turma e aluno que A: a pesquisa de cartões de cada colégio só devolve o seu aluno |
+| Perfis e permissões | O professor é recusado (403) em documentos, cartões, finanças e funcionários, mesmo com permissões; ver um pedido não chega para o corrigir; sem a permissão dos cartões não se pesquisa |
+
+Os testes que já existiam (`tenant-isolation.test.ts`) continuam: token adulterado, colégio inexistente e as
+permissões do utilizador do diretório na base de dados da plataforma.
+
+### Também nesta fase
+
+- **Área do colégio (`/colegio`, painel)**: um menu com uma secção por assunto (Início com as etapas e o
+  próximo passo, Pagamento/Subscrição, Emails, Logótipo, Histórico), em vez de tudo na mesma página.
+- **Cartão de estudante depois do pagamento**: `GET /v1/documents/payments/:id/requests` devolve os pedidos de
+  documentos pagos com esse pagamento. No portal, quem valida o pagamento de um cartão segue para a emissão
+  (`/documentos/pedidos/<id>?emitir=1`); a página do pagamento mostra os documentos pagos com atalhos.
+- **Pesquisa de alunos para o cartão**: `GET /v1/documents/cards/students?q=` (nome, n.º de aluno, BI ou email
+  da conta) em `/documentos/cartoes`; abre a turma com o aluno destacado (`?aluno=`).
+- **Corrigir na origem** (documentos automáticos): `GET /v1/documents/requests/:id/sources` mostra cada dado
+  usado pelo modelo, o valor atual e de onde vem; `PUT /v1/documents/requests/:id/answers` corrige os campos do
+  pedido (motivo obrigatório, revisão, nota interna com o antes e o depois). Os dados da ficha corrigem-se na
+  ficha. Depois emite-se uma nova versão com motivo; o documento nunca fica diferente do registo.

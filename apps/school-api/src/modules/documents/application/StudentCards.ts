@@ -125,6 +125,18 @@ export class StudentCards {
 
   // ================================================================ turmas e alunos
 
+  /** Procurar um aluno do ano para emitir o cartão (nome, n.º de aluno, BI ou email da conta). */
+  async search(repo: Repo, v: DocumentsViewer, q: string, yearId?: string | null) {
+    if (!canCards(v)) return forbidden();
+    const text = q.replace(/\s+/g, " ").trim();
+    if (text.length < 2) return fail(documentsError("INVALID_INPUT", "Escreva pelo menos 2 letras ou o n.º de aluno."));
+    const years = yearId ? await repo.openYears() : [];
+    const pick = yearId ? years.find((y) => y.id === yearId) : null;
+    const year = pick ? { id: pick.id, name: pick.name } : await repo.currentYear(today(this.clock.now()));
+    const items = year ? await repo.searchStudents(year.id, text) : [];
+    return ok({ year: year ? { id: year.id, name: year.name } : null, items });
+  }
+
   async group(repo: Repo, v: DocumentsViewer, groupId: string) {
     if (!canCards(v)) return forbidden();
     const g = await repo.group(groupId);

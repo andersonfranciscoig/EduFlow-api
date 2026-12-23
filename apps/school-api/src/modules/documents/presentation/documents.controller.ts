@@ -145,6 +145,9 @@ export const requestBody = z
   .meta({ title: "DocumentRequestCreate", description: "O documento pedido, as respostas aos campos extra do tipo e uma observação." });
 const staffRequestBody = requestBody.extend({ studentId: z.uuid().nullish(), employeeId: z.uuid().nullish() }).meta({ title: "DocumentRequestStaffCreate", description: "Ao balcão: em nome de um aluno (secretaria) ou de um funcionário (RH)." });
 const moveBody = z.object({ revision: z.number().int().min(1), reason: z.string().max(600).nullish(), note: z.string().max(1200).nullish(), notify: z.boolean().nullish() }).meta({ title: "DocumentRequestMove", description: "revision = a do pedido que se está a ver; motivo obrigatório ao rejeitar e ao cancelar." });
+const answersBody = z
+  .object({ revision: z.number().int().min(1), answers: z.record(z.string().max(40), z.string().max(2000)), reason: z.string().max(600) })
+  .meta({ title: "DocumentRequestAnswers", description: "Os campos do pedido corrigidos (só os que mudam), a revisão do pedido que se está a ver e o motivo." });
 const noteBody = z.object({ note: z.string().max(1200), internal: z.boolean() }).meta({ title: "DocumentRequestNote" });
 const deliveryBody = z
   .object({ revision: z.number().int().min(1), receivedBy: z.string().max(240).nullish(), receivedByDocument: z.string().max(80).nullish(), relationship: z.enum(["SELF", "GUARDIAN", "AUTHORIZED"]), notes: z.string().max(600).nullish() })
@@ -386,6 +389,26 @@ export class DocumentsController {
   @ApiBody({ schema: openApi(deliveryBody) })
   async deliver(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) requestId: string, @Body(new ZodValidationPipe(deliveryBody)) body: z.infer<typeof deliveryBody>) {
     return unwrap(await this.requests.staffDeliver(this.repo(t), this.notices(t), await this.staff(t, u), requestId, body), DOCUMENTS_HTTP);
+  }
+
+  @Get("requests/:id/sources")
+  @ApiOperation({ summary: "Corrigir na origem: cada dado que o documento usa, o valor atual e de onde vem (aluno, matrícula, funcionário, pedido, colégio, sistema)" })
+  async sources(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) requestId: string) {
+    // só o nome do colégio entra nos valores: não é preciso ir buscar o logótipo nem o cabeçalho
+    return unwrap(await this.issuing.sources(this.repo(t), await this.staff(t, u), requestId, { name: t.entry.schoolName, logo: null, header: null, slug: t.entry.slug }), DOCUMENTS_HTTP);
+  }
+
+  @Put("requests/:id/answers")
+  @ApiOperation({ summary: "Corrigir os campos do pedido (com o motivo; fica no histórico interno). O documento só muda ao emitir de novo" })
+  @ApiBody({ schema: openApi(answersBody) })
+  async correctAnswers(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) requestId: string, @Body(new ZodValidationPipe(answersBody)) body: z.infer<typeof answersBody>) {
+    return unwrap(await this.requests.staffCorrectAnswers(this.repo(t), await this.staff(t, u), requestId, body), DOCUMENTS_HTTP);
+  }
+
+  @Get("payments/:id/requests")
+  @ApiOperation({ summary: "Os pedidos de documentos pagos com este pagamento (para seguir da validação para a emissão); só os que pode ver" })
+  async paymentRequests(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) paymentId: string) {
+    return this.requests.forPayment(this.repo(t), await this.viewer(t, u), paymentId);
   }
 
   @Get("requests/:id/preview")
