@@ -24,7 +24,7 @@ let cardRequestId: string;
 let paymentId: string;
 
 /** O ano letivo, uma turma, um aluno matriculado e um funcionário — num colégio. */
-async function seed(s: TestSchool) {
+async function seed(s: TestSchool, owner: TestUser) {
   const c = s.db.client;
   await c.query("INSERT INTO academic_years (id, name, starts_on, ends_on, status, created_at, updated_at) VALUES ($1, '2026/2027', '2026-09-01', '2027-07-31', 'ACTIVE', now(), now())", [ids.year]);
   await c.query("INSERT INTO school_classes (id, academic_year_id, grade, created_at) VALUES ($1, $2, 8, now())", [ids.cls, ids.year]);
@@ -34,8 +34,10 @@ async function seed(s: TestSchool) {
     "INSERT INTO enrollments (id, number, student_id, academic_year_id, class_id, group_id, shift, status, by_kind, enrolled_at, created_at, updated_at) VALUES ($1, 'MAT-0001', $2, $3, $4, $5, 'MANHA', 'ACTIVE', 'STAFF', now(), now(), now())",
     [randomUUID(), ids.student, ids.year, ids.cls, ids.group],
   );
-  const form = randomUUID();
-  await c.query("INSERT INTO hr_form_versions (id, number, snapshot, published_at) VALUES ($1, 1, '{}', now())", [form]);
+  // o formulário do RH publicado como na aplicação (o cadastro do funcionário fica preso a essa versão)
+  const pub = await api.call("POST", "/hr/settings/publish", { school: s, token: owner.token });
+  assert.ok(pub.status < 300, `publicar o formulário do RH: ${pub.status} ${JSON.stringify(pub.body)}`);
+  const form = (await c.query("SELECT id FROM hr_form_versions ORDER BY number DESC LIMIT 1")).rows[0].id as string;
   await c.query("INSERT INTO employees (id, number, form_version_id, status, full_name, job_title, created_at, updated_at) VALUES ($1, 7, $2, 'ACTIVE', 'João Exemplo', 'Professor', now(), now())", [ids.employee, form]);
 }
 
@@ -44,7 +46,7 @@ before(async () => {
   [A, B] = api.schools;
   [ownerA, ownerB] = await Promise.all([api.signIn(A, { owner: true }), api.signIn(B, { owner: true })]);
   // os MESMOS identificadores nos dois colégios não podem misturar-se: só o colégio A tem dados
-  await seed(A);
+  await seed(A, ownerA);
   const c = A.db.client;
   await c.query("INSERT INTO payment_settings (id, transfer_enabled, active_since, updated_at) VALUES (1, true, now(), now()) ON CONFLICT (id) DO UPDATE SET transfer_enabled = true, active_since = now()");
   await c.query("INSERT INTO bank_accounts (id, bank_name, holder, iban, created_at, updated_at) VALUES ($1, 'Banco Teste', 'Colégio', 'AO-TESTE', now(), now())", [ids.bank]);
@@ -173,7 +175,7 @@ test("pagamentos: o pagamento de A não existe em B, nem os documentos que pagou
 
 test("cartões: a pesquisa e o histórico do aluno de A não aparecem em B", async () => {
   // B passa a ter os MESMOS identificadores (ano, turma, aluno) que A, com outro nome: cada colégio só lê a sua BD
-  await seed(B);
+  await seed(B, ownerB);
   const inA = await api.call("GET", "/documents/cards/students?q=Ana", { school: A, token: ownerA.token });
   assert.equal(inA.status, 200, JSON.stringify(inA.body));
   assert.equal(inA.body.items.length, 1);
@@ -266,6 +268,11 @@ test("documentos de um pagamento: o pedido de cartão aparece, com o aluno e a t
   assert.equal(d.groupId, ids.group);
   assert.equal(d.canProcess, true);
   assert.equal(d.canCards, true);
+  // a secretaria passa o pedido à preparação: com a taxa por validar, fica à espera do pagamento
+  const rev = (await A.db.client.query("SELECT revision FROM document_requests WHERE id = $1", [cardRequestId])).rows[0].revision as number;
+  const moved = await api.call("POST", `/documents/requests/${cardRequestId}/process`, { school: A, token: ownerA.token, body: { revision: rev } });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal(moved.body.status, "AWAITING_PAYMENT");
   // validar o pagamento faz o pedido avançar para "Em processamento" (pronto a emitir)
   assert.equal((await api.call("POST", `/finance/payments/${paymentId}/validate`, { school: A, token: ownerA.token })).status, 200);
   const after = await api.call("GET", `/documents/payments/${paymentId}/requests`, { school: A, token: ownerA.token });
