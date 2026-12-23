@@ -132,6 +132,18 @@ export class SchoolApiHarness {
     return { id, token, mfaSecret };
   }
 
+  /** Uma sessão para uma conta que já existe (ex.: a do professor criada pelo RH), com a 2FA feita agora. */
+  async sessionFor(school: TestSchool, userId: string): Promise<TestUser> {
+    const c = school.db.client;
+    const mfaSecret = totp.generateSecret();
+    const { rows } = await c.query(`UPDATE school_users SET status = 'ACTIVE', password_hash = 'x', mfa_secret_ciphertext = $2, mfa_enabled_at = now() WHERE id = $1 RETURNING role, full_name`, [userId, this.mfa.encrypt(mfaSecret)]);
+    if (!rows[0]) throw new Error(`conta ${userId} não existe`);
+    const sid = randomUUID();
+    await c.query(`INSERT INTO school_sessions (id, user_id, created_at, last_seen_at, expires_at, mfa_verified_at) VALUES ($1, $2, now(), now(), now() + interval '8 hours', now())`, [sid, userId]);
+    const token = await this.jwt.signAsync({ sub: userId, sid, tid: school.id, name: rows[0].full_name, role: rows[0].role }, { issuer: "eduflow:school", audience: "eduflow:school-user", expiresIn: 3600 });
+    return { id: userId, token, mfaSecret };
+  }
+
   /** Uma sessão de suporte EduFlow, aberta com um bilhete de emergência assinado pela "plataforma". */
   async supportSession(school: TestSchool, mode: "READ" | "WRITE"): Promise<string> {
     const ticket = await this.supportJwt.signAsync(

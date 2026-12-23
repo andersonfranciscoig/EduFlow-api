@@ -7,8 +7,8 @@ o que já existe (M1, M2 e `docs/agt-certification/`) fica guardado tal como est
 |---|---|---|
 | L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Concluída |
 | L2 | Cópias de segurança automáticas, verificação e teste de reposição | Em PR |
-| L3 | Isolamento entre colégios em todos os módulos | Em PR |
-| L4 | Testes operacionais de ponta a ponta | Por iniciar |
+| L3 | Isolamento entre colégios em todos os módulos | Concluída |
+| L4 | Testes operacionais de ponta a ponta | Em PR |
 | L5 | Revisão de produção e relatório final | Por iniciar |
 
 ## L1 · Finanças
@@ -87,3 +87,26 @@ permissões do utilizador do diretório na base de dados da plataforma.
   usado pelo modelo, o valor atual e de onde vem; `PUT /v1/documents/requests/:id/answers` corrige os campos do
   pedido (motivo obrigatório, revisão, nota interna com o antes e o depois). Os dados da ficha corrigem-se na
   ficha. Depois emite-se uma nova versão com motivo; o documento nunca fica diferente do registo.
+
+## L4 · Testes operacionais
+
+Fluxos completos pela API verdadeira, como o portal os faz (numa base de dados local de teste; datas
+relativas a hoje, para correrem em qualquer dia). Os passos comuns estão em `tests/support/ops.ts`.
+
+| Ficheiro | O que se faz de ponta a ponta |
+|---|---|
+| `ops-institution.test.ts` | Criar um colégio no platform-api: email confirmado por código → registo → validação pela equipa → comprovativo → confirmação → colégio ativo e BD pedida ao provisioner; entrar com a senha; prova do email de uso único, NIF ocupado, rotas da equipa fechadas |
+| `ops-academic.test.ts` | Ano letivo, trimestres, classe e turma (datas, sobreposição, repetidos, só a direção); utilizadores convidados pelo responsável (e por mais ninguém, nem o suporte); inscrição pela família (formulário publicado, fotografia, submeter) → análise → aprovação → matrícula; ficha do aluno (pesquisa, alteração com histórico, validações, permissões); turma cheia e exceção com motivo |
+| `ops-finance.test.ts` | Rubricas, preços da classe, calendário das propinas; conta bancária e regras; taxa de inscrição e de matrícula pagas pela família e validadas antes de aprovar/matricular; propinas geradas a partir do mês da matrícula com o dia limite; dívidas; isenção com motivo (e retirar); pagamento ao balcão; transação repetida recusada; relatórios (receitas, dívidas, isenções); comprovativo interno PAG-; bloqueio fiscal |
+| `ops-hr-communication.test.ts` | Funcionário criado pelo RH (fotografia, dados pessoais, submeter, aprovar com permissão, vínculo, acesso ao portal com o papel do tipo); BI único; aviso para os encarregados com confirmação de leitura; conversa escola ↔ família; quem não é membro não lê |
+| `ops-grading-attendance.test.ts` | Disciplina no plano da classe, professor do RH atribuído à turma, aula no horário; modelo de avaliação publicado e aplicado; o professor lança as notas e o motor calcula as médias (15 positiva, 8,5 negativa); submeter → validar → publicar; pauta e família veem; presenças de uma aula (lista completa), falta na turma e na área da família |
+
+Com os de L1–L3, a bateria tem 64 testes de integração e 17 unitários (todos a passar). Corre no CI em cada PR.
+
+Resultado: os fluxos completos funcionam; não apareceu nenhum erro de produto. Comportamentos confirmados
+(e que o portal já segue): a família pode corrigir a inscrição até a secretaria começar a análise; a ficha do
+aluno grava-se inteira (o formulário envia todos os campos); a validade do BI tem de ser depois da emissão;
+a componente contínua pede o mínimo de avaliações do modelo antes de haver média.
+
+A recuperação de dados (cópia → reposição) está nos testes da L2 (`backups.test.ts`, `backup-command.test.ts`),
+no PR da L2 ainda por integrar.
