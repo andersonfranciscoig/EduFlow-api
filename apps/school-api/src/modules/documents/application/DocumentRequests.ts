@@ -566,6 +566,67 @@ export class DocumentRequests {
     return ok({ status: t.to });
   }
 
+  /**
+   * Os pedidos de documentos pagos com um pagamento (para quem o validou seguir para a emissão). Só os
+   * que o utilizador pode ver; cada um diz se é um cartão e se quem pergunta o pode emitir já.
+   */
+  async forPayment(repo: Repo, v: DocumentsViewer, paymentId: string) {
+    const rows = await repo.requestsForPayment(paymentId, audiencesFor(v, "view"));
+    const cards = v.permissions.includes("documents.access") && v.permissions.includes("documents.cards.manage");
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        reference: this.ref(r),
+        typeName: r.typeName,
+        status: r.status,
+        statusLabel: STATUS_LABELS[r.status],
+        isCard: isCardCategory(r.category),
+        method: r.method,
+        studentId: r.studentId,
+        beneficiaryName: r.beneficiary.name,
+        number: r.beneficiary.number,
+        groupId: r.beneficiary.kind === "STUDENT" ? r.beneficiary.groupId : null,
+        groupName: r.beneficiary.kind === "STUDENT" ? r.beneficiary.groupName : null,
+        canProcess: can(v, r.audience, "process"),
+        canCards: cards,
+      })),
+    };
+  }
+
+  /**
+   * Corrigir as respostas do pedido (os campos extra) — o que a família ou o funcionário escreveu ao pedir.
+   * Fica no histórico (interno) o que mudou, de quê para quê, quem e porquê. O documento só muda ao emitir
+   * de novo (nova versão, com motivo): nunca se altera um valor apenas no documento.
+   */
+  async staffCorrectAnswers(repo: Repo, v: DocumentsViewer, id: string, input: { revision: number; answers: Record<string, unknown>; reason?: string | null }): R<{ revision: number }> {
+    const r = await repo.request(id);
+    if (!r || !can(v, r.audience, "view")) return notFound();
+    if (!can(v, r.audience, "process")) return fail(documentsError("FORBIDDEN", "Corrigir um pedido exige a permissão de tratar os pedidos."));
+    if (r.status === "REJECTED" || r.status === "CANCELLED") return fail(documentsError("INVALID_STATE", `Um pedido “${STATUS_LABELS[r.status]}” já não se corrige.`));
+    const reason = clean(input.reason, 300);
+    if (reason.length < 3) return fail(documentsError("INVALID_INPUT", "Indique o motivo da correção (3 a 300 caracteres)."));
+    const type = await repo.type(r.typeId);
+    const fields = type?.fields ?? [];
+    if (!fields.length) return fail(documentsError("INVALID_STATE", "Este documento não tem campos do pedido para corrigir."));
+    const a = checkAnswers(fields, { ...r.answers, ...input.answers });
+    if (!a.ok) return fail(documentsError("INVALID_INPUT", a.message));
+    const changed = fields.filter((f) => (r.answers[f.key] ?? "") !== (a.answers[f.key] ?? ""));
+    if (!changed.length) return fail(documentsError("INVALID_INPUT", "Não mudou nenhum campo."));
+    const now = this.clock.now();
+    const diff = changed.map((f) => `${f.label}: “${r.answers[f.key] ?? "—"}” → “${a.answers[f.key] ?? "—"}”`).join("; ");
+    // as respostas que o tipo já não pede ficam como estavam; um campo opcional apagado sai
+    const next: Record<string, string> = { ...r.answers };
+    for (const f of fields) delete next[f.key];
+    Object.assign(next, a.answers);
+    const done = await repo.transaction(async (tx) => {
+      if (!(await tx.setAnswers(r.id, input.revision, next, now))) return false;
+      await tx.event(r.id, { kind: "NOTE", from: null, to: null, note: `Dados do pedido corrigidos — ${diff}. Motivo: ${reason}`.slice(0, 1200), internal: true }, this.actor(v), now);
+      return true;
+    });
+    if (!done) return fail(documentsError("CHANGED", "O pedido mudou entretanto: atualize a página."));
+    return ok({ revision: input.revision + 1 });
+  }
+
   /** Uma nota no pedido: interna (só a equipa) ou para quem pediu. */
   async staffNote(repo: Repo, notices: Notices, v: DocumentsViewer, id: string, input: { note: string; internal: boolean }): R<{ saved: true }> {
     const r = await repo.request(id);

@@ -391,6 +391,20 @@ export class PrismaDocumentsRepository {
     const [r] = await this.db.$queryRaw<RequestRow[]>`${REQUEST_SQL} WHERE r.id = ${id}::uuid`;
     return r ?? null;
   }
+  /** Os pedidos cuja taxa foi paga com este pagamento (pela cobrança de cada pedido). */
+  requestsForPayment(paymentId: string, audiences: Audience[]) {
+    if (!audiences.length) return Promise.resolve([] as RequestRow[]);
+    return this.db.$queryRaw<RequestRow[]>`${REQUEST_SQL}
+      WHERE r.audience IN (${Prisma.join(audiences)}) AND r.charge_id IN (SELECT pi.charge_id FROM payment_items pi WHERE pi.payment_id = ${paymentId}::uuid)
+      ORDER BY r.created_at`;
+  }
+  /** Corrige as respostas do pedido (os campos extra), se ninguém o mudou entretanto. false = mudou. */
+  async setAnswers(id: string, revision: number, answers: Record<string, string>, now: Date) {
+    const n = await this.db.$executeRaw`
+      UPDATE document_requests SET answers = ${json(answers)}::jsonb, revision = revision + 1, updated_at = ${now}
+       WHERE id = ${id}::uuid AND revision = ${revision}`;
+    return n === 1;
+  }
   private where(f: ListFilter) {
     const parts: Prisma.Sql[] = [Prisma.sql`r.audience IN (${Prisma.join(f.audiences)})`];
     if (f.status === "OPEN") parts.push(Prisma.sql`r.status IN ('PENDING','IN_REVIEW','AWAITING_PAYMENT','PROCESSING','READY_PICKUP','READY_DOWNLOAD')`);

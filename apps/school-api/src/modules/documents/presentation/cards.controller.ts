@@ -36,6 +36,7 @@ const issueBody = z
   .meta({ title: "StudentCardIssue", description: "Os alunos (um ou vários) e o ano letivo (o da turma; sem ele, o ano em curso); com motivo, quem já tem cartão válido recebe a segunda via." });
 const revokeBody = z.object({ reason: z.string().max(600) }).meta({ title: "StudentCardRevoke", description: "Porque se anula (ex.: cartão perdido)." });
 const printQuery = new ZodValidationPipe(z.object({ ids: z.string().max(12_000).optional(), formato: z.enum(["cartao", "folha"]).optional() }));
+const searchQuery = new ZodValidationPipe(z.object({ q: z.string().max(80), ano: z.uuid().optional() }));
 const layoutOf = (f?: string) => (f === "folha" ? "SHEET" : "CARD");
 type Upload = { originalname: string; mimetype: string; buffer: Buffer } | undefined;
 
@@ -95,6 +96,12 @@ export class CardsController {
   @ApiOperation({ summary: "Os cartões válidos da turma num PDF (?formato=cartao|folha)" })
   async groupPrint(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) groupId: string, @Query(printQuery) q: { formato?: string }, @Res({ passthrough: true }) res: Response) {
     return sendDocument(res, unwrap(await this.cards.groupPdf(this.repo(t), this.stores.for(t.entry), await this.viewer(t, u), groupId, layoutOf(q.formato), await schoolOf(t, this.stores.for(t.entry))), DOCUMENTS_HTTP));
+  }
+
+  @Get("students")
+  @ApiOperation({ summary: "Procurar alunos do ano para emitir o cartão (?q= nome, n.º de aluno, BI ou email da conta; ?ano=); no máximo 20" })
+  async search(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Query(searchQuery) q: { q: string; ano?: string }) {
+    return unwrap(await this.cards.search(this.repo(t), await this.viewer(t, u), q.q, q.ano ?? null), DOCUMENTS_HTTP);
   }
 
   @Get("students/:id")

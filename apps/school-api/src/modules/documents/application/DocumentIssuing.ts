@@ -4,7 +4,7 @@ import { fail, ok, type Result } from "../../../../../../libs/kernel/src/domain/
 import type { HrFileStore } from "../../hr/application/employee-ports";
 import { isCardCategory } from "../domain/cards";
 import { canDownload, canIssue, type DocumentsError, documentsError, STATUS_LABELS } from "../domain/documents";
-import { allowedFor, checkTemplate, fieldKey, fill, longDate, placeholderLabel, SHIFTS, type TemplateInput, checkUpload } from "../domain/issuing";
+import { allowedFor, checkTemplate, fieldKey, fill, longDate, placeholderLabel, placeholdersIn, SHIFTS, type TemplateInput, checkUpload } from "../domain/issuing";
 import { type OfficialHeader, renderDocumentPdf } from "../infrastructure/pdf";
 import type { Actor, PrismaDocumentsRepository, RequestRow, TypeRow } from "../infrastructure/prisma-documents";
 import { type DocumentRequests, type Notices, snapshotOf, today } from "./DocumentRequests";
@@ -42,6 +42,22 @@ const clean = (v: unknown, max: number) =>
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, max);
+/** De onde vem cada dado de um documento (para corrigir na origem). */
+export type Source = "STUDENT" | "ENROLLMENT" | "EMPLOYEE" | "REQUEST" | "SCHOOL" | "SYSTEM" | "PHOTO";
+const sourceOf = (key: string): Source =>
+  key.startsWith(fieldKey(""))
+    ? "REQUEST"
+    : key === "institution_name"
+      ? "SCHOOL"
+      : key === "document_number" || key === "issue_date"
+        ? "SYSTEM"
+        : key === "requester_name"
+          ? "REQUEST"
+          : key.startsWith("employee_")
+            ? "EMPLOYEE"
+            : key === "class_name" || key === "group_name" || key === "academic_year" || key === "shift"
+              ? "ENROLLMENT"
+              : "STUDENT";
 
 /**
  * EMISSÃO DE DOCUMENTOS — os modelos (com versões) de cada tipo, a geração automática do PDF com os
@@ -145,6 +161,58 @@ export class DocumentIssuing {
     const r = await repo.request(id);
     if (!r || !can(v, r.audience, "view")) return null;
     return r;
+  }
+
+  /**
+   * CORRIGIR NA ORIGEM — cada dado que o documento usa, o valor de hoje e de onde vem (ficha do aluno,
+   * matrícula, funcionário, pedido, colégio ou sistema). Só os campos do pedido se corrigem aqui; os outros
+   * corrigem-se na ficha (o documento volta a ler a ficha ao emitir de novo). Nada se altera só no documento.
+   */
+  async sources(repo: Repo, v: DocumentsViewer, id: string, school: School) {
+    const r = await this.load(repo, v, id);
+    if (!r) return fail(documentsError("NOT_FOUND", "Pedido não encontrado."));
+    if (r.method !== "AUTO") return fail(documentsError("INVALID_STATE", "Este documento é preparado pelo colégio (carregado): corrige-se carregando o ficheiro certo."));
+    const type = await repo.type(r.typeId);
+    const fields = type?.fields ?? [];
+    const card = isCardCategory(r.category);
+    let items: { key: string; label: string; value: string | null; source: Source; fieldKey: string | null }[];
+    let templateVersion: number | null = null;
+    if (card) {
+      if (!r.studentId) return fail(documentsError("INVALID_STATE", "Os cartões são só de alunos."));
+      const [t, photo] = await Promise.all([repo.cards().target(r.studentId), repo.cards().photo(r.studentId)]);
+      items = [
+        { key: "student_name", label: "Nome do aluno", value: t?.name ?? null, source: "STUDENT", fieldKey: null },
+        { key: "student_number", label: "N.º de aluno", value: t?.number ?? null, source: "STUDENT", fieldKey: null },
+        { key: "photo", label: "Fotografia", value: photo ? (photo.source === "UPLOAD" ? "Carregada pela secretaria" : "Da inscrição") : null, source: "PHOTO", fieldKey: null },
+        { key: "class_name", label: "Classe", value: t?.classLabel ?? null, source: "ENROLLMENT", fieldKey: null },
+        { key: "group_name", label: "Turma", value: t?.groupName ?? null, source: "ENROLLMENT", fieldKey: null },
+        { key: "academic_year", label: "Ano letivo", value: t?.yearName ?? null, source: "ENROLLMENT", fieldKey: null },
+      ];
+    } else {
+      const tpl = await repo.latestTemplate(r.typeId);
+      if (!tpl) return fail(documentsError("INVALID_STATE", "Este documento ainda não tem modelo: configure-o em “Documentos que se podem pedir”."));
+      templateVersion = tpl.version;
+      const values = await this.values(repo, r, school);
+      items = placeholdersIn(`${tpl.title}\n${tpl.body}`).map((k) => ({
+        key: k,
+        label: placeholderLabel(k, fields),
+        value: values[k]?.toString().trim() || null,
+        source: sourceOf(k),
+        fieldKey: k.startsWith(fieldKey("")) ? k.slice(fieldKey("").length) : null,
+      }));
+    }
+    return ok({
+      isCard: card,
+      templateVersion,
+      revision: r.revision,
+      studentId: r.studentId,
+      employeeId: r.employeeId,
+      items,
+      missing: items.filter((i) => !i.value).map((i) => i.label),
+      // os campos do pedido (todos, mesmo os que o modelo não usa): é o que se corrige aqui
+      requestFields: fields.map((f) => ({ ...f, value: r.answers[f.key] ?? "" })),
+      canCorrect: can(v, r.audience, "process") && r.status !== "REJECTED" && r.status !== "CANCELLED",
+    });
   }
 
   /** Pré-visualizar o documento do pedido (não fica guardado). */
