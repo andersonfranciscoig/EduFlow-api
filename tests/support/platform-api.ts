@@ -89,11 +89,11 @@ export class PlatformApiHarness {
     return id;
   }
 
-  async call(method: string, url: string, o: { token?: string; body?: unknown } = {}): Promise<Reply> {
+  async call(method: string, url: string, o: { token?: string; body?: unknown; form?: FormData } = {}): Promise<Reply> {
     const r = await fetch(`${this.base}${url}`, {
       method,
-      headers: { "Content-Type": "application/json", ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}) },
-      body: o.body === undefined ? undefined : JSON.stringify(o.body),
+      headers: { ...(o.form ? {} : { "Content-Type": "application/json" }), ...(o.token ? { Authorization: `Bearer ${o.token}` } : {}) },
+      body: o.form ?? (o.body === undefined ? undefined : JSON.stringify(o.body)),
     });
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
