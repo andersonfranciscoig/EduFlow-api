@@ -15,6 +15,8 @@ import { PrismaRemindersRepository } from "../../finance/infrastructure/prisma-r
 import { Payments } from "../../finance/application/Payments";
 import { PrismaPaymentsRepository } from "../../finance/infrastructure/prisma-payments";
 import { Notifier } from "../../notifications/infrastructure/notifier";
+import { MarksDeadlines } from "../../grading/application/MarksDeadlines";
+import { PrismaMarksDeadlinesRepository } from "../../grading/infrastructure/prisma-marks-deadlines";
 import { DeadlineJob } from "../application/DeadlineJob";
 import { DigestJob } from "../application/DigestJob";
 import { AttendanceSettings } from "../application/AttendanceSettings";
@@ -41,6 +43,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
   /** dia em que as cobranças de cada colégio já foram postas em dia (é idempotente: repetir não faz mal) */
   private readonly chargesDay = new Map<string, string>();
   private readonly remindersDay = new Map<string, string>();
+  private readonly marksDay = new Map<string, string>();
 
   constructor(
     private readonly config: ConfigService<Env, true>,
@@ -55,6 +58,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
     private readonly reminders: Reminders,
     private readonly announcements: Announcements,
     private readonly conversations: Conversations,
+    private readonly marks: MarksDeadlines,
   ) {}
 
   onApplicationBootstrap() {
@@ -107,6 +111,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
         await this.runExamNotices(slug);
         await this.runPayments(slug);
         await this.runAnnouncements(slug);
+        await this.runMarksDeadlines(slug);
       }
     } catch (e) {
       this.logger.warn(`não foi possível ler os colégios: ${(e as Error).message}`);
@@ -166,6 +171,24 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
       }
     } catch (e) {
       this.logger.warn(`avisos agendados falharam em ${slug}: ${(e as Error).message}`);
+    }
+  }
+
+  /** O lembrete do prazo de lançamento das notas (2 dias antes), uma vez por dia; o aviso não se repete. */
+  private async runMarksDeadlines(slug: string) {
+    try {
+      const entry = await this.directory.findBySlug(slug);
+      if (!entry) return;
+      const day = localNow("Africa/Luanda", new Date()).slice(0, 10);
+      if (this.marksDay.get(slug) === day) return;
+      const db = this.connections.get(entry);
+      const [ready] = await db.$queryRaw<{ ok: boolean }[]>`SELECT to_regclass('marks_deadline_requests') IS NOT NULL AS ok`;
+      if (!ready?.ok) return;
+      const sent = await this.marks.remind(PrismaMarksDeadlinesRepository.for(db), this.notifier.for(db, { slug: entry.slug, name: entry.schoolName }));
+      this.marksDay.set(slug, day);
+      if (sent) this.logger.log(`${slug}: lembrete do prazo das notas a ${sent} professor(es)`);
+    } catch (e) {
+      this.logger.warn(`lembrete do prazo das notas falhou em ${slug}: ${(e as Error).message}`);
     }
   }
 

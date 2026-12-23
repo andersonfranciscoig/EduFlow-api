@@ -105,6 +105,7 @@ const HISTORY: Record<string, string> = {
   EXAM_SEASON_CONFIGURED: "Época configurada",
   EXAM_SEASON_RENAMED: "Nome da prova alterado",
   EXAM_SEASON_EXTENDED: "Fim da época adiado",
+  EXAM_SEASON_MARKS_DEADLINE: "Prazo de lançamento das notas",
   EXAM_SEASON_PUBLISHED: "Calendário publicado",
   EXAM_SEASON_UNPUBLISHED: "Voltou a preparação",
   EXAM_GENERATED: "Proposta automática aplicada",
@@ -196,6 +197,8 @@ export class Exams {
       phase,
       phaseLabel: { POR_CONFIGURAR: "Por configurar", A_PREPARAR: "A preparar", PUBLICADA: "Publicada", A_DECORRER: "A decorrer", TERMINADA: "Terminada" }[phase] as string,
       publishedAt: s.publishedAt,
+      /** o último dia para lançar as notas das provas (null = sem prazo) */
+      marksDueOn: s.marksDueOn,
       groups: s.groupIds.length,
       expected,
       scheduled: scheduled.length,
@@ -256,6 +259,8 @@ export class Exams {
         /** só antes de começar: depois, voltar atrás poria como "em falta" aulas que não houve */
         unpublish: open && actor.canPublish && published && !!s.startsOn && today < s.startsOn,
         extend: open && actor.canPublish && published && !ended,
+        /** o prazo de lançamento das notas: quem gere ou publica, depois de a época ter datas */
+        marksDeadline: open && (actor.canManage || actor.canPublish) && !!s.endsOn,
       },
       formats,
       groups: ctx.groups.map((g) => ({ id: g.id, label: g.label, classId: g.classId, grade: g.grade, courseId: g.courseId, courseName: g.courseName, shift: g.shift, room: g.room, covered: s.groupIds.includes(g.id) })),
@@ -768,6 +773,29 @@ export class Exams {
       await tx.record("EXAM_SEASON_EXTENDED", id, actor.id, { before: { fim: s.endsOn }, after: { fim: endsOn }, reason: reason.value }, now);
       await tx.addNotice({ seasonId: id, groupIds: s.groupIds, subjectId: null, teacherIds: [], title: `Provas até ${dmy(endsOn)}: ${s.name}`, body: `O fim passou de ${dmy(s.endsOn)} para ${dmy(endsOn)}.${s.interrupts ? " Até lá não há aulas normais nas turmas abrangidas." : ""} Motivo: ${reason.value}` }, now);
       return ok({ endsOn });
+    });
+  }
+
+  /**
+   * O prazo de lançamento das notas das provas da época: no último dia da época ou depois, e dentro do ano
+   * letivo (null = sem prazo). Pode definir-se e mudar-se antes ou depois de publicar; fica no histórico.
+   * Depois do prazo, as notas das provas desta época só se lançam com um pedido aprovado (caderneta).
+   */
+  async setMarksDeadline(repo: PrismaExamsRepository, actor: ExamActor, id: string, marksDueOn: string | null): R<{ marksDueOn: string | null }> {
+    if (!actor.canManage && !actor.canPublish) return fail(examError("FORBIDDEN", "Não tem permissão para gerir o calendário de provas."));
+    return this.within(repo, id, async (tx, ctx, s): R<{ marksDueOn: string | null }> => {
+      if (ctx.year.status === "CLOSED") return fail(examError("INVALID_STATE", "O ano letivo está encerrado."));
+      if (!s.startsOn || !s.endsOn) return fail(examError("INVALID_STATE", "Defina primeiro as datas da época."));
+      if (marksDueOn !== null) {
+        if (!isDay(marksDueOn)) return fail(examError("INVALID_INPUT", "Indique a data limite (AAAA-MM-DD)."));
+        if (marksDueOn < s.endsOn) return fail(examError("INVALID_INPUT", `O prazo das notas é no último dia da época (${dmy(s.endsOn)}) ou depois.`));
+        if (marksDueOn > ctx.year.endsOn) return fail(examError("INVALID_INPUT", "O prazo das notas tem de ficar dentro do ano letivo."));
+      }
+      if (marksDueOn === s.marksDueOn) return ok({ marksDueOn });
+      const now = this.clock.now();
+      await tx.setMarksDueOn(id, marksDueOn, now);
+      await tx.record("EXAM_SEASON_MARKS_DEADLINE", id, actor.id, { before: { prazo: s.marksDueOn }, after: { prazo: marksDueOn } }, now);
+      return ok({ marksDueOn });
     });
   }
 

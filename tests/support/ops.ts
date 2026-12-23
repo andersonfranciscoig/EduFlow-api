@@ -197,6 +197,23 @@ export async function hireTeacher(api: SchoolApiHarness, s: TestSchool, owner: T
   return { employeeId: e.id as string, userId: rows[0].user_id as string };
 }
 
+/**
+ * A disciplina no plano da classe, um professor do RH atribuído à turma e um modelo de avaliação publicado
+ * e aplicado a todo o colégio. Devolve a disciplina, o professor e a sua sessão.
+ */
+export async function setupTeaching(api: SchoolApiHarness, s: TestSchool, owner: TestUser, setup: SchoolSetup) {
+  const c = (m: string, u: string, body?: unknown) => api.call(m, u, { school: s, token: owner.token, body });
+  const subjectId = ok(await c("POST", "/pedagogy/subjects", { name: "Matemática", code: "MAT" }), "disciplina").id as string;
+  ok(await c("PUT", `/pedagogy/classes/${setup.classId}/curriculum`, { items: [{ subjectId, weeklyPeriods: 4 }] }), "plano curricular");
+  const hired = await hireTeacher(api, s, owner, { name: "Pedro Professor Teste", email: "pedro@colegio-a.ao", idNumber: "007654321LA011" });
+  ok(await c("PUT", `/pedagogy/groups/${setup.groupId}/teachers/${subjectId}`, { employeeId: hired.employeeId }), "atribuir o professor");
+  const model = ok(await c("POST", "/grading/models", { name: "Secundário (teste)", preset: "secundario-50" }), "modelo");
+  const detail = ok(await c("GET", `/grading/models/${model.id}`), "o modelo");
+  ok(await c("POST", `/grading/models/${model.id}/publish`, { revision: (detail.draft ?? detail.model ?? detail).revision ?? detail.revision }), "publicar o modelo");
+  ok(await c("PUT", `/grading/years/${setup.yearId}/rules`, { modelId: model.id, scopes: [{}] }), "aplicar o modelo");
+  return { subjectId, employeeId: hired.employeeId, teacher: await api.sessionFor(s, hired.userId) };
+}
+
 /** As permissões da secretaria para as inscrições e os alunos. */
 export const SECRETARIA = [
   "admissions.access",

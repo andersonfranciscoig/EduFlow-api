@@ -141,6 +141,7 @@ export class PrismaExamsRepository {
         'seasons', (SELECT coalesce(json_agg(json_build_object(
             'id', s.id, 'name', s.name, 'periodPosition', s.period_position, 'position', s.position, 'startsOn', to_char(s.starts_on, 'YYYY-MM-DD'), 'endsOn', to_char(s.ends_on, 'YYYY-MM-DD'),
             'interrupts', s.interrupts, 'format', s.format, 'notes', s.notes, 'status', s.status, 'publishedAt', to_char(s.published_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            'marksDueOn', to_char(s.marks_due_on, 'YYYY-MM-DD'),
             'groupIds', (SELECT coalesce(json_agg(sg.group_id), '[]'::json) FROM exam_season_groups sg WHERE sg.season_id = s.id),
             'subjects', (SELECT coalesce(json_agg(json_build_object('classId', ss.class_id, 'subjectId', ss.subject_id)), '[]'::json) FROM exam_season_subjects ss WHERE ss.season_id = s.id)
           ) ORDER BY s.period_position, s.position, s.created_at), '[]'::json) FROM exam_seasons s WHERE s.academic_year_id = y.id),
@@ -214,6 +215,9 @@ export class PrismaExamsRepository {
       UPDATE exam_seasons SET status = ${status}, published_at = ${status === "PUBLISHED" ? now : null}::timestamp, published_by_id = ${status === "PUBLISHED" ? actorId : null}::uuid, updated_at = ${now} WHERE id = ${id}::uuid`;
   }
 
+  async setMarksDueOn(id: string, day: string | null, now: Date) {
+    await this.db.$executeRaw`UPDATE exam_seasons SET marks_due_on = ${day}::date, updated_at = ${now} WHERE id = ${id}::uuid`;
+  }
   async extend(id: string, endsOn: string, now: Date) {
     await this.db.$executeRaw`UPDATE exam_seasons SET ends_on = ${endsOn}::date, updated_at = ${now} WHERE id = ${id}::uuid`;
   }

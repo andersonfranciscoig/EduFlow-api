@@ -4,6 +4,7 @@ import { CommunicationModule } from "../communication/communication.module";
 import { ExamNotices } from "../exams/application/ExamNotices";
 import { FamilyModule } from "../family/family.module";
 import { FinanceModule } from "../finance/finance.module";
+import { GradingModule } from "../grading/grading.module";
 import { HrModule } from "../hr/hr.module";
 import { IdentityModule } from "../identity/identity.module";
 import { NotificationsModule } from "../notifications/notifications.module";
@@ -32,7 +33,7 @@ import { TeacherOccurrencesController } from "./presentation/teacher-occurrences
  * justificações, alertas de assiduidade e resumos diários.
  */
 @Module({
-  imports: [IdentityModule, NotificationsModule, HrModule, FamilyModule, FinanceModule, CommunicationModule],
+  imports: [IdentityModule, NotificationsModule, HrModule, FamilyModule, FinanceModule, CommunicationModule, GradingModule],
   controllers: [AttendanceSettingsController, TeacherOccurrencesController, MyPresenceController, StudentPresenceController, PendingsController, JustificationsController, DigestsController, FamilyDigestsController, ReportsController],
   providers: [
     { provide: AttendanceSettings, useFactory: () => new AttendanceSettings(systemClock) },

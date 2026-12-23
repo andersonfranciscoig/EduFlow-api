@@ -69,6 +69,7 @@ const generateFields = {
 const generateBody = z.object(generateFields).meta({ title: "ExamProposalOptions", description: "Regras da proposta automática. seed = variante (outra proposta com as mesmas regras)." });
 const applyBody = z.object({ ...generateFields, fingerprint: z.string().regex(/^[0-9a-f]{24}$/, "Proposta inválida.") }).meta({ title: "ExamProposalApply", description: "Usar a proposta que se viu (a impressão digital confirma que é a mesma)." });
 const extendBody = z.object({ endsOn: day, reason: z.string().max(300) }).meta({ title: "ExamExtend" });
+const marksDeadlineBody = z.object({ marksDueOn: day.nullable() }).meta({ title: "ExamMarksDeadline", description: "O último dia para lançar as notas das provas da época; null = sem prazo." });
 
 /**
  * Calendário de provas. Ver: attendance.exams.view · preparar: attendance.exams.manage ·
@@ -280,5 +281,13 @@ export class ExamsController {
     const r = unwrap(await this.exams.extend(this.repo(t), actor, zone, seasonId, body.endsOn, body.reason), EXAMS_HTTP);
     this.deliver(t, zone);
     return r;
+  }
+
+  @Put("seasons/:id/marks-deadline")
+  @RequirePermission("attendance.exams.view")
+  @ApiOperation({ summary: "O prazo de lançamento das notas das provas da época (no fim da época ou depois; null = sem prazo). Quem gere ou publica o calendário" })
+  @ApiBody({ schema: openApi(marksDeadlineBody) })
+  async marksDeadline(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) seasonId: string, @Body(new ZodValidationPipe(marksDeadlineBody)) body: z.infer<typeof marksDeadlineBody>) {
+    return unwrap(await this.exams.setMarksDeadline(this.repo(t), await this.actor(t, u), seasonId, body.marksDueOn), EXAMS_HTTP);
   }
 }

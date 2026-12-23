@@ -91,6 +91,8 @@ export interface SeasonCtx {
   publishedAt: string | null;
   groupIds: string[];
   subjects: { classId: string; subjectId: string }[];
+  /** último dia para lançar as notas das provas da época (null = sem prazo) */
+  marksDueOn: string | null;
 }
 export interface GroupCtx {
   id: string;

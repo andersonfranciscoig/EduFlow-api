@@ -13,7 +13,7 @@ import { fail, ok, type Result } from "../../../../../../libs/kernel/src/domain/
  *
  * Um rascunho pode estar incompleto (`problemsOf` diz o que falta); só se publica sem problemas.
  */
-export type GradingErrorCode = "INVALID_INPUT" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_STATE" | "NAME_TAKEN" | "CHANGED" | "IN_USE" | "INCOMPLETE" | "NEEDS_CONFIRMATION" | "YEAR_CLOSED";
+export type GradingErrorCode = "INVALID_INPUT" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_STATE" | "NAME_TAKEN" | "CHANGED" | "IN_USE" | "INCOMPLETE" | "NEEDS_CONFIRMATION" | "YEAR_CLOSED" | "DEADLINE_PASSED";
 export type GradingError = DomainError<GradingErrorCode>;
 export const gradingError = (code: GradingErrorCode, message: string, meta?: Record<string, unknown>): GradingError => new DomainError(code, message, meta);
 
