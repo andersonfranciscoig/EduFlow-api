@@ -8,8 +8,8 @@ o que já existe (M1, M2 e `docs/agt-certification/`) fica guardado tal como est
 | L1 | Finanças: bloqueio fiscal, comprovativo interno, histórico financeiro protegido, anulações com 2FA | Concluída |
 | L2 | Cópias de segurança automáticas, verificação e teste de reposição | Em PR |
 | L3 | Isolamento entre colégios em todos os módulos | Concluída |
-| L4 | Testes operacionais de ponta a ponta | Em PR |
-| L5 | Revisão de produção e relatório final | Por iniciar |
+| L4 | Testes operacionais de ponta a ponta | Concluída |
+| L5 | Revisão de produção e relatório final | Em PR — [relatorio-final.md](relatorio-final.md) |
 
 ## L1 · Finanças
 
