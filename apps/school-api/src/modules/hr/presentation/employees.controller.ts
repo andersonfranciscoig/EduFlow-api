@@ -42,6 +42,7 @@ import { PrismaApplicantAccess, PrismaEmployeeRepository } from "../infrastructu
 import { PrismaHrSettingsRepository } from "../infrastructure/prisma-hr-settings";
 import { PrismaRegistrationRepository } from "../infrastructure/prisma-registration";
 import { HR_HTTP } from "./hr-settings.controller";
+import { Notifier } from "../../notifications/infrastructure/notifier";
 
 const MINUTE = 60_000;
 /** O maior documento configurável é 20 MB (o caso de uso confirma o limite de cada um). */
@@ -110,6 +111,7 @@ export class ApplicantFormController {
   constructor(
     private readonly employees: Employees,
     private readonly stores: HrFileStores,
+    private readonly notifier: Notifier,
   ) {}
 
   private repos(t: TenantContext) {
@@ -196,7 +198,7 @@ export class ApplicantFormController {
   @ApiBody({ schema: openApi(revisionBody) })
   async submit(@CurrentTenant() t: TenantContext, @Body(new ZodValidationPipe(revisionBody)) body: z.infer<typeof revisionBody>, @Headers(SESSION_HEADER) session?: string) {
     const { repo, e } = await this.me(t, session);
-    return unwrap(await this.employees.submit(repo, this.stores.for(t.entry), e, { kind: "applicant" }, school(t), body), HR_HTTP);
+    return unwrap(await this.employees.submit(repo, this.stores.for(t.entry), e, { kind: "applicant" }, school(t), body, this.notifier.for(t.db, school(t))), HR_HTTP);
   }
 }
 
@@ -214,6 +216,7 @@ export class EmployeesController {
     private readonly employees: Employees,
     private readonly stores: HrFileStores,
     private readonly access: PortalAccess,
+    private readonly notifier: Notifier,
   ) {}
 
   private repo(t: TenantContext) {
@@ -327,7 +330,7 @@ export class EmployeesController {
   @ApiBody({ schema: openApi(revisionBody) })
   async submit(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Param("id", id) employeeId: string, @Body(new ZodValidationPipe(revisionBody)) body: z.infer<typeof revisionBody>) {
     const { repo, e } = await this.load(t, employeeId);
-    return unwrap(await this.employees.submit(repo, this.stores.for(t.entry), e, await this.editor(t, u, e), school(t), body), HR_HTTP);
+    return unwrap(await this.employees.submit(repo, this.stores.for(t.entry), e, await this.editor(t, u, e), school(t), body, this.notifier.for(t.db, school(t))), HR_HTTP);
   }
 
   @Post(":id/approve")

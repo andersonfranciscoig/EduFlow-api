@@ -7,6 +7,7 @@ import { gradeLabel } from "../../pedagogy/domain/academic";
 import { SHIFTS } from "../domain/applications";
 import { checkConfig, ENROLLMENT_BY, ENROLLMENT_MODES, type EnrollmentConfig, formatEnrollmentNumber, formatStudentNumber } from "../domain/enrollment";
 import { admissionError } from "../domain/settings";
+import type { StaffNotify } from "../../notifications/infrastructure/notifier";
 import type { ApplicationsMailer, ApplicationsRepository } from "./applications-ports";
 import type { EnrollmentRow, EnrollmentsRepository, EnrollOutcome } from "./enrollments-ports";
 
@@ -88,7 +89,7 @@ export class Enrollments {
    * Depois de aprovar: guarda uma vaga até ao fim do período de matrículas (ou N dias) e, no modo
    * automático, matricula logo. Sem vaga, a inscrição fica aprovada sem vaga guardada.
    */
-  async afterApproval(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, applicationId: string, actor: { id: string; name: string }, unpaid: boolean = false) {
+  async afterApproval(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, applicationId: string, actor: { id: string; name: string }, unpaid: boolean = false, staff?: StaffNotify) {
     const app = await apps.byId(applicationId);
     if (!app?.classId || !app.academicYearId || !app.number) return { held: false, enrolled: null };
     const cfg = await repo.config();
@@ -101,7 +102,7 @@ export class Enrollments {
     if (cfg.enrollmentMode !== "AUTO" || unpaid) return { held: hold.ok, enrolled: null };
     const r = await repo.enroll({ applicationId, groupId: null, exceptionReason: null, by: { kind: "AUTO", id: actor.id, name: actor.name }, cfg, now });
     if (!r.ok) return { held: hold.ok, enrolled: null };
-    this.later(() => this.notify(repo, apps, school, r.enrollment));
+    this.later(() => this.notify(repo, apps, school, r.enrollment, staff, "automaticamente, ao aprovar", actor.id));
     return { held: true, enrolled: enrollmentView(r.enrollment) };
   }
 
@@ -136,11 +137,11 @@ export class Enrollments {
   }
 
   /** Modo automático: os pagamentos da matrícula ficaram validados → matricula. */
-  async afterPayment(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, applicationId: string) {
+  async afterPayment(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, applicationId: string, staff?: StaffNotify) {
     const [app, cfg] = await Promise.all([apps.byId(applicationId), repo.config()]);
     if (cfg.enrollmentMode !== "AUTO" || app?.status !== "APPROVED" || (await repo.byApplication(applicationId))) return null;
     const r = await repo.enroll({ applicationId, groupId: null, exceptionReason: null, by: { kind: "AUTO", id: app.accountId, name: "Pagamento validado" }, cfg, now: this.clock.now() });
-    if (r.ok) this.later(() => this.notify(repo, apps, school, r.enrollment));
+    if (r.ok) this.later(() => this.notify(repo, apps, school, r.enrollment, staff, "automaticamente, com o pagamento validado"));
     return r.ok ? r.enrollment.number : null;
   }
 
@@ -170,7 +171,23 @@ export class Enrollments {
     void work().catch((e: unknown) => console.error(`[matrículas] tarefa depois da matrícula falhou: ${e instanceof Error ? e.message : String(e)}`));
   }
 
-  private async notify(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, e: EnrollmentRow) {
+  private async notify(repo: EnrollmentsRepository, apps: ApplicationsRepository, school: School, e: EnrollmentRow, staff?: StaffNotify, how?: string, exceptUserId?: string) {
+    // a secretaria (quem gere as matrículas) fica a saber das matrículas que não fez
+    if (staff && how) {
+      try {
+        await staff.notify({
+          kind: "ENROLLMENTS",
+          permissions: ["admissions.enrollments.manage"],
+          exceptUserIds: exceptUserId ? [exceptUserId] : [],
+          title: `Matrícula confirmada: ${e.studentName}`,
+          body: `N.º ${e.number} · ${classLabel(e.grade, e.courseName)}${e.groupName ? ` · turma ${e.groupName}` : ""} · ${e.yearName} · ${how}`,
+          link: e.applicationId ? `/secretaria/inscricoes/${e.applicationId}` : "/secretaria/matriculas",
+          dedupeKey: `enrollment:${e.id}`,
+        });
+      } catch {
+        /* o aviso à equipa não desfaz a matrícula */
+      }
+    }
     if (!e.accountId) return;
     const applicant = await apps.applicant(e.accountId);
     if (!applicant) return;
@@ -206,6 +223,7 @@ export class Enrollments {
     canOverride: boolean,
     /** o que falta pagar (validado): impede, salvo exceção autorizada com motivo */
     unpaid: { message: string } | null = null,
+    staff?: StaffNotify,
   ) {
     const cfg = await repo.config();
     if (by.kind === "FAMILY" && cfg.enrollmentMode !== "FAMILY") return fail(admissionError("FORBIDDEN", "Neste colégio a matrícula é confirmada pela secretaria."));
@@ -218,7 +236,7 @@ export class Enrollments {
     // o registo e o email não atrasam a resposta (com a BD e o Brevo remotos, contam segundos)
     this.later(async () => {
       await repo.record("STUDENT_ENROLLED", r.enrollment.id, by.kind === "STAFF" ? by.id : null, { number: r.enrollment.number, applicationId, exception: reason }, this.clock.now());
-      await this.notify(repo, apps, school, r.enrollment);
+      await this.notify(repo, apps, school, r.enrollment, staff, by.kind === "FAMILY" ? `pela família (${by.name})` : undefined);
     });
     return ok(enrollmentView(r.enrollment));
   }

@@ -14,6 +14,7 @@ import { Registration } from "../application/Registration";
 import { PrismaHrSettingsRepository } from "../infrastructure/prisma-hr-settings";
 import { PrismaRegistrationRepository } from "../infrastructure/prisma-registration";
 import { HR_HTTP } from "./hr-settings.controller";
+import { Notifier } from "../../notifications/infrastructure/notifier";
 
 const MINUTE = 60_000;
 const id = new ZodValidationPipe(z.uuid({ error: "Identificador inválido." }));
@@ -44,7 +45,10 @@ const actorOf = (u: SchoolAccess) => (u.support ? { id: null, name: null } : { i
 @Controller("v1/public/hr/registration")
 @UseGuards(TenantGuard)
 export class PublicRegistrationController {
-  constructor(private readonly registration: Registration) {}
+  constructor(
+    private readonly registration: Registration,
+    private readonly notifier: Notifier,
+  ) {}
 
   @Get()
   @Throttle({ default: { limit: 60, ttl: MINUTE } })
@@ -59,7 +63,7 @@ export class PublicRegistrationController {
   @ApiOperation({ summary: "Pedir o cadastro", description: "Resposta igual mesmo se o email já tiver pedido em aberto (não revela quem pediu); 409 FORM_NOT_PUBLISHED." })
   @ApiBody({ schema: openApi(requestBody) })
   async submit(@CurrentTenant() t: TenantContext, @Client() client: ClientInfo, @Body(new ZodValidationPipe(requestBody)) body: z.infer<typeof requestBody>) {
-    return unwrap(await this.registration.submit(new PrismaRegistrationRepository(t.db), new PrismaHrSettingsRepository(t.db), school(t), body, client), HR_HTTP);
+    return unwrap(await this.registration.submit(new PrismaRegistrationRepository(t.db), new PrismaHrSettingsRepository(t.db), school(t), body, client, this.notifier.for(t.db, school(t))), HR_HTTP);
   }
 }
 

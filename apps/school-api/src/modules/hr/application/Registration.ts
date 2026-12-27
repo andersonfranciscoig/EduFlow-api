@@ -3,6 +3,7 @@ import type { Clock, IdGenerator, PasswordHasher } from "../../../../../../libs/
 import { fail, ok } from "../../../../../../libs/kernel/src/domain/Result";
 import { hrError } from "../domain/form";
 import { checkReason, checkRequest, INVITE_VALID_DAYS, inviteExpiry, inviteState, REQUEST_STATUS_LABELS, REQUEST_STATUSES, type RequestStatus } from "../domain/registration";
+import type { StaffNotify } from "../../notifications/infrastructure/notifier";
 import type { HrSettingsRepository } from "./ports";
 import type { DecisionOutcome, HistoryRow, InviteRow, NewInvite, RegistrationMailer, RegistrationRepository, RequestRow, School } from "./registration-ports";
 
@@ -91,6 +92,7 @@ export class Registration {
     school: School,
     input: { fullName: string; email: string; phone?: string | null; password: string; employeeTypeId?: string | null; acceptTerms: boolean },
     client: { ip: string | null; userAgent: string | null },
+    staff?: StaffNotify,
   ) {
     const latest = await settings.latest();
     if (!latest) return fail(hrError("FORM_NOT_PUBLISHED", "O colégio ainda não abriu os pedidos de cadastro."));
@@ -112,6 +114,17 @@ export class Registration {
     await this.quietly(() => this.mailer.requestReceived({ to, school }));
     const recipients = await repo.hrRecipients();
     if (recipients.length) await this.quietly(() => this.mailer.newRequestForHr({ to: recipients, school, applicant: data.fullName, employeeType: created.value.employeeTypeName }));
+    if (staff)
+      await this.quietly(async () => {
+        await staff.notify({
+          kind: "HR_REQUESTS",
+          permissions: ["hr.registration_requests.view"],
+          title: `Pedido de cadastro: ${data.fullName}`,
+          body: created.value.employeeTypeName ? `Função: ${created.value.employeeTypeName}` : "Pela página pública de cadastro",
+          link: "/rh/pedidos",
+          dedupeKey: `hr-request:${created.value.id}`,
+        });
+      });
     return ok({ received: true });
   }
 

@@ -9,6 +9,7 @@ import { SCHOOL_MAILER } from "../../mail/mail.module";
 import { systemClock, uuidGenerator } from "../../../../../libs/kernel/src/infrastructure/system";
 import type { Env } from "../../config/env";
 import { IdentityModule } from "../identity/identity.module";
+import { NotificationsModule } from "../notifications/notifications.module";
 import { Attendance } from "./application/Attendance";
 import { Contracts } from "./application/Contracts";
 import { AttendanceController } from "./presentation/attendance.controller";
@@ -34,7 +35,7 @@ const HR_MAILER = Symbol("HrMailer");
  *   funcionários: análise, aprovação (n.º de funcionário), correções, vínculo, histórico
  */
 @Module({
-  imports: [IdentityModule], // SchoolAuthGuard + PermissionsGuard
+  imports: [IdentityModule, NotificationsModule], // SchoolAuthGuard + PermissionsGuard · avisos ao RH na plataforma
   controllers: [HrSettingsController, PublicRegistrationController, RegistrationRequestsController, ApplicantFormController, EmployeesController, ContractsController, AttendanceController],
   providers: [
     // assiduidade (folha do dia e mapa mensal; comprovativos no armazenamento do RH)

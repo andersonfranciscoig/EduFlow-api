@@ -10,6 +10,10 @@ export interface StaffNotice {
   userIds?: string[];
   /** funcionários (ex.: o professor da aula): chega à conta do portal ligada, se houver */
   employeeIds?: string[];
+  /** quem tem uma destas permissões (e o responsável do colégio) */
+  permissions?: string[];
+  /** nunca a estas pessoas (ex.: quem fez a ação) */
+  exceptUserIds?: string[];
   title: string;
   body?: string | null;
   link?: string | null;
@@ -71,6 +75,13 @@ export class Notifier {
       const rows = await db.$queryRaw<{ user_id: string }[]>`SELECT user_id FROM employees WHERE id = ANY(${n.employeeIds}::uuid[]) AND user_id IS NOT NULL`;
       for (const r of rows) userIds.add(r.user_id);
     }
+    if (n.permissions?.length) {
+      const rows = await db.$queryRaw<{ id: string }[]>`
+        SELECT u.id FROM school_users u WHERE u.status = 'ACTIVE'
+           AND (u.is_owner OR EXISTS (SELECT 1 FROM school_user_permissions p WHERE p.user_id = u.id AND p.permission = ANY(${n.permissions}::text[])))`;
+      for (const r of rows) userIds.add(r.id);
+    }
+    for (const id of n.exceptUserIds ?? []) userIds.delete(id);
     if (!userIds.size) return { delivered: 0 };
     const [type] = await db.$queryRaw<{ enabled: boolean; email: boolean }[]>`SELECT enabled, email FROM notification_types WHERE kind = ${n.kind}`;
     const enabled = type?.enabled ?? info.defaultEnabled;

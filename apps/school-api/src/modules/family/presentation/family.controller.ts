@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { z } from "zod";
@@ -13,6 +13,9 @@ import { FamilyHome } from "../application/FamilyHome";
 import type { FamilyErrorCode } from "../domain/family";
 import { PrismaFamilyRepository } from "../infrastructure/prisma-family";
 import { CurrentFamily, FamilyAuthGuard, type FamilyPrincipal } from "./family-auth";
+
+/** Os filtros da caixa (iguais aos da equipa). */
+const inboxSchema = z.object({ categoria: z.string().max(20).optional(), tipo: z.string().max(40).optional(), porLer: z.string().max(1).optional() });
 
 export const FAMILY_HTTP: Partial<Record<FamilyErrorCode, HttpStatus>> = {
   INVALID_INPUT: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -179,8 +182,8 @@ export class FamilyController {
 
   @Get("notifications")
   @ApiOperation({ summary: "Notificações da conta (as mais recentes) e quantas estão por ler" })
-  notifications(@CurrentTenant() t: TenantContext, @CurrentFamily() f: FamilyPrincipal) {
-    return this.home.notifications(repo(t), f.account);
+  notifications(@CurrentTenant() t: TenantContext, @CurrentFamily() f: FamilyPrincipal, @Query(new ZodValidationPipe(inboxSchema)) q: z.infer<typeof inboxSchema>) {
+    return this.home.notifications(repo(t), f.account, { category: q.categoria, kind: q.tipo, unread: q.porLer === "1" });
   }
 
   @Post("notifications/read")

@@ -33,6 +33,7 @@ import { type FileFormat, forEmployeeType, type FormSnapshot, hrError, SYSTEM_RO
 import { checkReason, inviteExpiry, inviteState } from "../domain/registration";
 import { ROLE_LABELS } from "../../identity/domain/SchoolUser";
 import type { ApplicantAccessRepository, ApplicantSession, EmployeeDocumentRow, EmployeeMailer, EmployeeRepository, EmployeeRow, HrFileStore, StepPatch } from "./employee-ports";
+import type { StaffNotify } from "../../notifications/infrastructure/notifier";
 import type { HrSettingsRepository } from "./ports";
 import { type HrActor, hashInviteToken, newInviteToken } from "./Registration";
 import type { HistoryRow, RegistrationRepository, School } from "./registration-ports";
@@ -424,7 +425,7 @@ export class Employees {
 
   // ================================================================ submeter
 
-  async submit(repo: EmployeeRepository, files: HrFileStore, e: EmployeeRow, editor: Editor, school: School, input: { revision: number }) {
+  async submit(repo: EmployeeRepository, files: HrFileStore, e: EmployeeRow, editor: Editor, school: School, input: { revision: number }, staff?: StaffNotify) {
     if (!SUBMITTABLE.includes(e.status)) return fail(hrError("INVALID_STATE", "Este cadastro já foi submetido."));
     const form = formOf(e);
     const issues = checkAll(form, { personal: e.personal, sections: e.sections }, this.ctx(e));
@@ -455,6 +456,18 @@ export class Employees {
     await repo.record("HR_EMPLOYEE_SUBMITTED", e.id, actor.id, { resubmitted }, now);
     const to = await repo.recipients("hr.employees.approve");
     if (to.length) await this.quietly(() => this.mailer.submittedForHr({ to, school, employee: e.fullName, employeeId: e.id, resubmitted }));
+    if (staff)
+      await this.quietly(async () => {
+        await staff.notify({
+          kind: "HR_REQUESTS",
+          permissions: ["hr.employees.approve"],
+          exceptUserIds: actor.id ? [actor.id] : [],
+          title: `${resubmitted ? "Ficha corrigida" : "Ficha para aprovar"}: ${e.fullName}`,
+          body: resubmitted ? "As correções pedidas foram feitas: a ficha voltou para aprovação." : "A ficha de funcionário foi submetida e espera aprovação.",
+          link: `/rh/funcionarios/${e.id}`,
+          dedupeKey: `hr-employee:${e.id}:${input.revision}`,
+        });
+      });
     if (editor.kind === "applicant" && e.email) await this.quietly(() => this.mailer.submittedConfirmation({ to: { email: e.email!, name: e.fullName }, school }));
     return ok(this.view(r.value));
   }

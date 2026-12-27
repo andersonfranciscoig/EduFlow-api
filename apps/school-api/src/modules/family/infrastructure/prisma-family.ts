@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, PrismaClient } from ".prisma/tenant-client";
+import { Prisma, type PrismaClient } from ".prisma/tenant-client";
 import type { OtpStats } from "../../../../../../libs/kernel/src/domain/email-otp";
 import type { FamilyAccountRow, FamilyCodeRow, FamilyRepository, HandoverRow, LinkedStudent, NotificationRow } from "../application/ports";
 import type { AccountKind, CodePurpose, FamilyStatus, StudentStatus } from "../domain/family";
@@ -167,11 +167,18 @@ export class PrismaFamilyRepository implements FamilyRepository {
 
   // ---------------------------------------------------------------- notificações
 
-  async notifications(accountId: string, limit: number): Promise<NotificationRow[]> {
+  async notifications(accountId: string, limit: number, f: { kinds?: string[]; unread?: boolean } = {}): Promise<NotificationRow[]> {
+    const kinds = f.kinds ? Prisma.sql`AND kind = ANY(${f.kinds}::text[])` : Prisma.empty;
+    const unread = f.unread ? Prisma.sql`AND read_at IS NULL` : Prisma.empty;
     const rows = await this.db.$queryRaw<{ id: string; kind: string; title: string; body: string | null; link: string | null; student_id: string | null; read_at: Date | null; created_at: Date }[]>`
       SELECT id, kind, title, body, link, student_id, read_at, created_at FROM family_notifications
-       WHERE account_id = ${accountId}::uuid ORDER BY created_at DESC LIMIT ${limit}`;
+       WHERE account_id = ${accountId}::uuid ${kinds} ${unread} ORDER BY created_at DESC LIMIT ${limit}`;
     return rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, link: r.link, studentId: r.student_id, readAt: r.read_at, createdAt: r.created_at }));
+  }
+
+  notificationKindCounts(accountId: string) {
+    return this.db.$queryRaw<{ kind: string; total: number; unread: number }[]>`
+      SELECT kind, count(*)::int AS total, count(*) FILTER (WHERE read_at IS NULL)::int AS unread FROM family_notifications WHERE account_id = ${accountId}::uuid GROUP BY kind`;
   }
 
   async unreadCount(accountId: string) {

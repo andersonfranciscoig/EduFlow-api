@@ -23,6 +23,7 @@ import { PrismaPaymentsRepository } from "../../finance/infrastructure/prisma-pa
 import { PrismaEnrollmentsRepository } from "../infrastructure/prisma-enrollments";
 import { Enrollments } from "../application/Enrollments";
 import { fail } from "../../../../../../libs/kernel/src/domain/Result";
+import { Notifier } from "../../notifications/infrastructure/notifier";
 
 export const APPLICATIONS_HTTP: Partial<Record<AdmissionErrorCode, HttpStatus>> = {
   INVALID_INPUT: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -65,6 +66,8 @@ const fileBody = z.object({ slot: z.enum(["PHOTO", "DOCUMENT", "FIELD"]), itemId
 type Upload = { originalname: string; buffer: Buffer } | undefined;
 const paymentsRepo = (t: TenantContext) => new PrismaPaymentsRepository(t.db);
 const school = (t: TenantContext) => ({ name: t.entry.schoolName, slug: t.entry.slug });
+/** Os avisos à equipa do colégio do pedido. */
+export const staffNotices = (notifier: Notifier, t: TenantContext) => notifier.for(t.db, school(t));
 
 const listQuery = z.object({
   year: z.uuid().optional(),
@@ -93,6 +96,7 @@ export class StaffApplicationsController {
     private readonly enrollments: Enrollments,
     private readonly stores: HrFileStores,
     private readonly payments: Payments,
+    private readonly notifier: Notifier,
   ) {}
 
   private repo = (t: TenantContext) => new PrismaApplicationsRepository(t.db);
@@ -181,7 +185,7 @@ export class StaffApplicationsController {
     // aprovada: guarda a vaga (e, no modo automático, matricula logo)
     if (action === "approve") {
       const unpaid = await this.payments.pending(paymentsRepo(t), appId, "MATRICULA");
-      const after = await this.enrollments.afterApproval(enrollmentsRepo(t), this.repo(t), school(t), appId, { id: u.id, name: u.fullName }, !!unpaid);
+      const after = await this.enrollments.afterApproval(enrollmentsRepo(t), this.repo(t), school(t), appId, { id: u.id, name: u.fullName }, !!unpaid, staffNotices(this.notifier, t));
       void this.payments.tellDue(paymentsRepo(t), appId, "MATRICULA").catch(() => undefined);
       return { ...r, ...after };
     }
@@ -242,10 +246,11 @@ export class FamilyApplicationsController {
     private readonly enrollments: Enrollments,
     private readonly stores: HrFileStores,
     private readonly payments: Payments,
+    private readonly notifier: Notifier,
   ) {}
 
   private repo = (t: TenantContext) => new PrismaApplicationsRepository(t.db);
-  private forms = (t: TenantContext) => new PrismaAdmissionFormsRepository(t.db);
+  private forms =(t: TenantContext) => new PrismaAdmissionFormsRepository(t.db);
 
   @Get()
   @ApiOperation({ summary: "As minhas inscrições (e se as inscrições estão abertas)" })
@@ -280,7 +285,7 @@ export class FamilyApplicationsController {
   async enroll(@CurrentTenant() t: TenantContext, @CurrentFamily() f: FamilyPrincipal, @Param("id", id) appId: string) {
     const app = await this.repo(t).byId(appId);
     if (!app || app.accountId !== f.account.id) return unwrap(fail(admissionError("APPLICATION_NOT_FOUND", "Inscrição não encontrada.")), APPLICATIONS_HTTP);
-    return unwrap(await this.enrollments.enroll(enrollmentsRepo(t), this.repo(t), school(t), appId, { kind: "FAMILY", id: f.account.id, name: f.account.fullName }, {}, false, await this.payments.pending(paymentsRepo(t), appId, "MATRICULA")), APPLICATIONS_HTTP);
+    return unwrap(await this.enrollments.enroll(enrollmentsRepo(t), this.repo(t), school(t), appId, { kind: "FAMILY", id: f.account.id, name: f.account.fullName }, {}, false, await this.payments.pending(paymentsRepo(t), appId, "MATRICULA"), staffNotices(this.notifier, t)), APPLICATIONS_HTTP);
   }
 
   @Get(":id/enrollment")
@@ -336,7 +341,7 @@ export class FamilyApplicationsController {
   @ApiOperation({ summary: "Submeter: valida tudo, cria o aluno (Candidato) e a relação com o encarregado, dá o n.º do processo e avisa por email" })
   @ApiBody({ schema: openApi(submitBody) })
   async submit(@CurrentTenant() t: TenantContext, @CurrentFamily() f: FamilyPrincipal, @Param("id", id) appId: string, @Body(new ZodValidationPipe(submitBody)) body: z.infer<typeof submitBody>) {
-    const r = unwrap(await this.applications.submit(this.repo(t), this.forms(t), f.account, school(t), appId, body), APPLICATIONS_HTTP);
+    const r = unwrap(await this.applications.submit(this.repo(t), this.forms(t), f.account, school(t), appId, body, staffNotices(this.notifier, t)), APPLICATIONS_HTTP);
     void this.payments.tellDue(paymentsRepo(t), appId, "INSCRICAO").catch(() => undefined);
     return r;
   }

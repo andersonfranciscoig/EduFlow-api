@@ -15,6 +15,8 @@ import { PrismaPaymentsRepository } from "../finance/infrastructure/prisma-payme
 import { FamilyModule } from "../family/family.module";
 import { HrModule } from "../hr/hr.module";
 import { IdentityModule } from "../identity/identity.module";
+import { NotificationsModule } from "../notifications/notifications.module";
+import { Notifier } from "../notifications/infrastructure/notifier";
 import { AdmissionForms } from "./application/AdmissionForms";
 import { AdmissionSettings } from "./application/AdmissionSettings";
 import { ApplicationReview } from "./application/ApplicationReview";
@@ -41,7 +43,8 @@ import { EnrollmentConfigController, FamilyApplicationsController, PublicAdmissi
   // IdentityModule: SchoolAuthGuard + permissões · FamilyModule: FamilyAuthGuard · HrModule: ficheiros cifrados do colégio
   // PedagogyModule: o horário da turma (família) e o acesso do professor às suas turmas
   // AttendanceModule: a assiduidade do aluno na área da família · ExamsModule: as provas do aluno
-  imports: [IdentityModule, FamilyModule, HrModule, PedagogyModule, AttendanceModule, ExamsModule, FinanceModule],
+  // NotificationsModule: os avisos à secretaria (inscrições recebidas, matrículas que não fez)
+  imports: [IdentityModule, FamilyModule, HrModule, PedagogyModule, AttendanceModule, ExamsModule, FinanceModule, NotificationsModule],
   controllers: [AdmissionSettingsController, PublicAdmissionsController, FamilyApplicationsController, StaffApplicationsController, EnrollmentConfigController, StaffStudentsController, FamilyStudentsController, TeacherStudentsController, FamilyRenewalsController, StaffRenewalsController, RegistryController],
   providers: [
     { provide: AdmissionSettings, useFactory: () => new AdmissionSettings(uuidGenerator, systemClock) },
@@ -73,13 +76,13 @@ import { EnrollmentConfigController, FamilyApplicationsController, PublicAdmissi
   ],
 })
 export class AdmissionsModule {
-  constructor(payments: Payments, enrollments: Enrollments) {
+  constructor(payments: Payments, enrollments: Enrollments, notifier: Notifier) {
     // modo automático: com os pagamentos da matrícula validados (ou isentos), matricula logo
     payments.onSettled(async (ctx, ids) => {
       const t = ctx as TenantContext;
       for (const id of ids) {
         if (await payments.pending(new PrismaPaymentsRepository(t.db), id, "MATRICULA")) continue;
-        await enrollments.afterPayment(new PrismaEnrollmentsRepository(t.db), new PrismaApplicationsRepository(t.db), { name: t.entry.schoolName, slug: t.entry.slug }, id);
+        await enrollments.afterPayment(new PrismaEnrollmentsRepository(t.db), new PrismaApplicationsRepository(t.db), { name: t.entry.schoolName, slug: t.entry.slug }, id, notifier.for(t.db, { slug: t.entry.slug, name: t.entry.schoolName }));
       }
     });
   }

@@ -120,7 +120,10 @@ test("inscrição com taxa: sem a taxa paga e validada, não se aprova; validada
   assert.equal(await chargeStatus(fee.id), "PAID");
   const detail = ok(await as(finance)("GET", `/finance/payments/${pay.id}`), "o pagamento validado");
   assert.match(detail.number, /^PAG-\d{6}$/, "o comprovativo interno tem número PAG-");
-  assert.ok(mail.sent.some((m) => m.includes("pagador@familia.ao") && /validad|confirmad/i.test(m)), "a família é avisada");
+  // o email segue depois da resposta: com a suite toda a correr, pode demorar um pouco
+  const told = () => mail.sent.some((m) => m.includes("pagador@familia.ao") && /validad|confirmad/i.test(m));
+  for (let i = 0; i < 40 && !told(); i++) await new Promise((r) => setTimeout(r, 150));
+  assert.ok(told(), "a família é avisada");
   ok(await s("POST", `/admissions/applications/${applicationId}/approve`, {}), "aprovar com a taxa paga");
 });
 
