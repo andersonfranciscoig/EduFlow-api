@@ -34,6 +34,14 @@ const schema = z.object({
    * "public-read": as cópias continuam cifradas (AES-256-GCM) e ilegíveis sem a chave.
    */
   UPLOADTHING_ACL: z.enum(["private", "public-read"]).default("private"),
+  /**
+   * Produção no plano grátis do UploadThing: "public-read" só com esta confirmação explícita.
+   * As cópias saem cifradas (AES-256-GCM) e a chave do ficheiro é aleatória e nunca publicada.
+   */
+  BACKUP_PUBLIC_ENCRYPTED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   BACKUP_LOCAL_DIR: z.string().default("./storage/backups"),
   /**
    * pg_dump tem de ser da versão do servidor (ou mais nova). Em dev, se o do
@@ -51,6 +59,13 @@ const schema = z.object({
 
 export type ProvisionerEnv = z.infer<typeof schema>;
 
+/** Em produção: privadas, ou públicas só se cifradas e confirmadas (BACKUP_PUBLIC_ENCRYPTED=true). */
+export function checkBackupAcl(env: { NODE_ENV: string; BACKUP_STORAGE: string; UPLOADTHING_ACL: string; BACKUP_PUBLIC_ENCRYPTED: boolean }) {
+  if (env.NODE_ENV === "production" && env.BACKUP_STORAGE === "uploadthing" && env.UPLOADTHING_ACL !== "private" && !env.BACKUP_PUBLIC_ENCRYPTED) {
+    throw new Error("[provisioner] Em produção as cópias têm de ser privadas (UPLOADTHING_ACL=private) ou confirmar BACKUP_PUBLIC_ENCRYPTED=true.");
+  }
+}
+
 export function loadEnv(): ProvisionerEnv {
   const file = "apps/provisioner/.env";
   if (process.env.NODE_ENV !== "production" && existsSync(file)) process.loadEnvFile(file);
@@ -62,9 +77,7 @@ export function loadEnv(): ProvisionerEnv {
   if (parsed.data.BACKUP_STORAGE === "uploadthing" && (!parsed.data.UPLOADTHING_TOKEN_FILE || !existsSync(parsed.data.UPLOADTHING_TOKEN_FILE))) {
     throw new Error("[provisioner] UPLOADTHING_TOKEN_FILE é obrigatório com BACKUP_STORAGE=uploadthing.");
   }
-  if (parsed.data.NODE_ENV === "production" && parsed.data.BACKUP_STORAGE === "uploadthing" && parsed.data.UPLOADTHING_ACL !== "private") {
-    throw new Error("[provisioner] Em produção as cópias têm de ser privadas (UPLOADTHING_ACL=private).");
-  }
+  checkBackupAcl(parsed.data);
   if (parsed.data.NODE_ENV === "production" && parsed.data.LOCAL_FALLBACK_SERVER) {
     throw new Error("[provisioner] LOCAL_FALLBACK_SERVER não pode ser usado em produção.");
   }

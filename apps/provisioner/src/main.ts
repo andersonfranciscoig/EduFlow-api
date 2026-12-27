@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { PrismaClient as PlatformClient, type Prisma } from ".prisma/platform-client";
 import { parsePostgresUrl, type PostgresUrl } from "../../../libs/kernel/src/domain/postgres-url";
 import { readBackupKey } from "../../../libs/kernel/src/infrastructure/backup-crypto";
-import { openSealed, readKeyFile } from "../../../libs/kernel/src/infrastructure/keys";
-import { LocalBackupStore, UploadThingBackupStore } from "./backup-store";
+import { readKeyFile } from "../../../libs/kernel/src/infrastructure/keys";
+import { backupStoreFromEnv } from "./backup-store";
 import { applyRetention, claimBackup, type MaintenanceContext, measureSizes, migrateAllTenants, runBackup, scheduleAutomaticBackups } from "./backups";
 import { loadEnv } from "./env";
 import { claimRestore, failInterruptedRestores, runRestore } from "./restores";
-import { type CheckResult, runCheck, type ServerKind } from "./health-check";
+import { type CheckResult, runCheck } from "./health-check";
+import { openServer } from "./servers";
 import { friendlyError } from "./pg-target";
 import { type Job, provisionOnDedicatedDatabase, provisionOnSharedServer, type ProvisionContext } from "./provision";
 import { type TelemetryContext, telemetryRetention, telemetryTick } from "./telemetry";
@@ -39,25 +40,8 @@ const telemetry: TelemetryContext = {
 
 // ======================================================================= servidores
 
-interface ServerRow {
-  id: string;
-  kind: ServerKind;
-  status: "ACTIVE" | "DISABLED";
-}
-
 /** Lê o servidor (só colunas autorizadas) e abre o URL selado. */
-async function loadServer(id: string): Promise<{ server: ServerRow; url: PostgresUrl }> {
-  const rows = await platform.$queryRaw<(ServerRow & { url_ciphertext: string | null })[]>`
-    SELECT s.id, s.kind::text AS kind, s.status::text AS status, sec.url_ciphertext
-    FROM database_servers s LEFT JOIN database_server_secrets sec ON sec.server_id = s.id
-    WHERE s.id = ${id}::uuid`;
-  const row = rows[0];
-  if (!row) throw new Error("Servidor não encontrado.");
-  if (!row.url_ciphertext) throw new Error("O servidor não tem URL de ligação.");
-  const parsed = parsePostgresUrl(openSealed(serverPrivateKey, row.url_ciphertext), { requireDatabase: row.kind === "DEDICATED_DATABASE" });
-  if (!parsed.ok) throw new Error(parsed.error);
-  return { server: { id: row.id, kind: row.kind, status: row.status }, url: parsed.value };
-}
+const loadServer = (id: string) => openServer(platform, serverPrivateKey, id);
 
 async function recordCheck(serverId: string, checkId: string, result: CheckResult) {
   const health = !result.ok ? "UNREACHABLE" : (result.latencyMs ?? 0) > env.SLOW_LATENCY_MS ? "DEGRADED" : "HEALTHY";
@@ -201,10 +185,7 @@ async function provision(job: Job) {
 
 // ======================================================================= cópias e tamanho das BDs
 
-const backupStore =
-  env.BACKUP_STORAGE === "uploadthing"
-    ? new UploadThingBackupStore(readFileSync(env.UPLOADTHING_TOKEN_FILE!, "utf8"), env.UPLOADTHING_ACL)
-    : new LocalBackupStore(env.BACKUP_LOCAL_DIR);
+const backupStore = backupStoreFromEnv(env);
 
 const maintenance: MaintenanceContext = {
   platform,

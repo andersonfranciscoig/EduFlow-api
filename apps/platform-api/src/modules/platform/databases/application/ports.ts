@@ -53,6 +53,9 @@ export interface BackupView {
   requestedBy: { id: string; fullName: string } | null;
   createdAt: Date;
   completedAt: Date | null;
+  /** teste de reposição: quando passou pela última vez / porque falhou */
+  verifiedAt: Date | null;
+  verifyError: string | null;
 }
 
 /** Cópias de segurança: pedidas aqui, feitas pelo provisioner (fila database_backups). */
