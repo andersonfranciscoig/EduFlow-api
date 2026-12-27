@@ -37,6 +37,11 @@ services:
       # sela o token do UploadThing de cada colégio para o school-api (só a chave PÚBLICA)
       - { key: TENANT_CREDENTIALS_PUBLIC_KEY_FILE, value: /etc/secrets/tenant-credentials.pub }
       - { key: SUPPORT_TICKET_PRIVATE_KEY_FILE, value: /etc/secrets/support-ticket.key }
+      # N3 · "Tarefas" no painel: correr à mão as tarefas do school-api (ex.: https://eduflow-school-api.onrender.com/api)
+      - { key: SCHOOL_API_URL, sync: false }
+      # N3 · OPCIONAL: o painel dispara as cópias no GitHub Actions (token fine-grained, só "Actions: Read and write").
+      # Sem o ficheiro, o painel mostra só o estado e as instruções. Ver docs/lancamento/backups.md.
+      # - { key: GITHUB_ACTIONS_TOKEN_FILE, value: /etc/secrets/github-actions.token }
       # o disco do plano gratuito apaga-se a cada deploy: logótipos no UploadThing
       - { key: LOGO_STORAGE, value: uploadthing }
       - { key: LOGO_UPLOADTHING_TOKEN_FILE, value: /etc/secrets/uploadthing-public.token }

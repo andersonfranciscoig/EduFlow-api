@@ -48,6 +48,6 @@ import { TeacherOccurrencesController } from "./presentation/teacher-occurrences
     { provide: ExamNotices, useFactory: () => new ExamNotices() },
     AttendanceScheduler,
   ],
-  exports: [ExamNotices, AttendanceSettings, TeacherOccurrences, Presence, StudentAlerts],
+  exports: [ExamNotices, AttendanceSettings, TeacherOccurrences, Presence, StudentAlerts, AttendanceScheduler],
 })
 export class AttendanceModule {}

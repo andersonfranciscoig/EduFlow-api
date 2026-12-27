@@ -44,6 +44,8 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
   private readonly chargesDay = new Map<string, string>();
   private readonly remindersDay = new Map<string, string>();
   private readonly marksDay = new Map<string, string>();
+  /** tarefas que falharam na volta em curso (o resumo da execução à mão, N3) */
+  private failures = 0;
 
   constructor(
     private readonly config: ConfigService<Env, true>,
@@ -76,12 +78,15 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Uma volta por todos os colégios. */
-  async tick() {
-    if (this.busy) return;
+  /** Uma volta por todos os colégios (também à mão, pelo painel: devolve o resumo). */
+  async tick(): Promise<{ ran: boolean; schools: number; failed: number }> {
+    if (this.busy) return { ran: false, schools: 0, failed: 0 };
     this.busy = true;
+    this.failures = 0;
+    let schools = 0;
     try {
       const slugs = await this.directory.activeSlugs();
+      schools = slugs.length;
       for (const slug of slugs) {
         try {
           const entry = await this.directory.findBySlug(slug);
@@ -105,6 +110,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
             this.missing.add(slug);
             continue;
           }
+          this.failures++;
           this.logger.warn(`prazo das presenças falhou em ${slug}: ${(e as Error).message}`);
         }
         await this.runDigests(slug);
@@ -114,10 +120,12 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
         await this.runMarksDeadlines(slug);
       }
     } catch (e) {
+      this.failures++;
       this.logger.warn(`não foi possível ler os colégios: ${(e as Error).message}`);
     } finally {
       this.busy = false;
     }
+    return { ran: true, schools, failed: this.failures };
   }
 
   /** Pagamentos: as cobranças do dia (uma vez por dia), os pagamentos por validar fora do prazo e os lembretes. */
@@ -144,6 +152,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
         if (sent) this.logger.log(`${slug}: lembretes de propinas a ${sent} família(s)`);
       }
     } catch (e) {
+      this.failures++;
       this.logger.warn(`pagamentos falharam em ${slug}: ${(e as Error).message}`);
     }
   }
@@ -170,6 +179,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
         if (g) this.logger.log(`${slug}: ${g} grupo(s) de conversa sincronizado(s)`);
       }
     } catch (e) {
+      this.failures++;
       this.logger.warn(`avisos agendados falharam em ${slug}: ${(e as Error).message}`);
     }
   }
@@ -188,6 +198,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
       this.marksDay.set(slug, day);
       if (sent) this.logger.log(`${slug}: lembrete do prazo das notas a ${sent} professor(es)`);
     } catch (e) {
+      this.failures++;
       this.logger.warn(`lembrete do prazo das notas falhou em ${slug}: ${(e as Error).message}`);
     }
   }
@@ -206,6 +217,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
       const rules = await this.settings.rules(new PrismaAttendanceSettingsRepository(db));
       await this.examNotices.deliver(repo, this.notifier.for(db, { slug: entry.slug, name: entry.schoolName }), localNow(rules.timeZone, now).slice(0, 10), now);
     } catch (e) {
+      this.failures++;
       this.logger.warn(`avisos das provas falharam em ${slug}: ${(e as Error).message}`);
     }
   }
@@ -234,6 +246,7 @@ export class AttendanceScheduler implements OnApplicationBootstrap, OnModuleDest
         new Date(),
       );
     } catch (e) {
+      this.failures++;
       this.logger.warn(`resumos diários falharam em ${slug}: ${(e as Error).message}`);
     }
   }

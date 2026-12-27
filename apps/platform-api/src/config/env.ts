@@ -60,6 +60,24 @@ export const envSchema = z.object({
   /** Chave PRIVADA dos bilhetes de suporte (a pública está só no school-api). */
   SUPPORT_TICKET_PRIVATE_KEY_FILE: z.string().min(1),
 
+  // ---------------------------------------------------------------- tarefas à mão (N3, plano gratuito)
+  /** Endereço do school-api (ex.: https://eduflow-school-api.onrender.com/api). Sem ele, as tarefas dos colégios não se correm pelo painel. */
+  SCHOOL_API_URL: z
+    .string()
+    .trim()
+    .regex(/^https?:\/\/[^\s]+$/, "tem de ser um endereço http(s)")
+    .transform((s) => s.replace(/\/+$/, ""))
+    .optional(),
+  /** OPCIONAL: token fine-grained do GitHub (só "Actions: Read and write" no repositório) para o painel disparar as cópias. Sem ele: instruções. */
+  GITHUB_ACTIONS_TOKEN_FILE: z.string().min(1).optional(),
+  GITHUB_ACTIONS_REPO: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "owner/repositório")
+    .default("andersonfranciscoig/EduFlow-api"),
+  GITHUB_BACKUP_WORKFLOW: z.string().regex(/^[A-Za-z0-9_.-]+\.ya?ml$/, "nome do ficheiro do workflow").default("backups.yml"),
+  /** Só muda em testes (um servidor falso). */
+  GITHUB_API_URL: z.string().url().default("https://api.github.com"),
+
   /** Segredo partilhado com o frontend: o IP real do utilizador chega assinado (HMAC). Opcional em dev. */
   CLIENT_IP_SECRET: z.string().min(32, "use pelo menos 32 caracteres").optional(),
 

@@ -3,6 +3,7 @@ import { BillingModule } from "./billing/billing.module";
 import { DatabasesModule } from "./databases/databases.module";
 import { IdentityModule } from "./identity/identity.module";
 import { InsightsModule } from "./insights/insights.module";
+import { JobsModule } from "./jobs/jobs.module";
 import { MonitoringModule } from "./monitoring/monitoring.module";
 import { TeamNotificationsModule } from "./notifications/notifications.module";
 import { SchoolsModule } from "./schools/schools.module";
@@ -20,6 +21,6 @@ import { SchoolsModule } from "./schools/schools.module";
  * para um serviço independente quando for preciso.
  */
 @Module({
-  imports: [IdentityModule, BillingModule, DatabasesModule, SchoolsModule, InsightsModule, MonitoringModule, TeamNotificationsModule],
+  imports: [IdentityModule, BillingModule, DatabasesModule, SchoolsModule, InsightsModule, MonitoringModule, TeamNotificationsModule, JobsModule],
 })
 export class PlatformModule {}

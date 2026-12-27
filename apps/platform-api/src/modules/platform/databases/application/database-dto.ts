@@ -112,6 +112,7 @@ export function toBackupDto(b: BackupView) {
     triggerLabel: TRIGGER_LABELS[b.trigger],
     createdAt: b.createdAt.toISOString(),
     completedAt: iso(b.completedAt),
+    verifiedAt: iso(b.verifiedAt),
   };
 }
 

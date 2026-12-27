@@ -556,6 +556,23 @@ model TeamNotification {
   @@map("team_notifications")
 }
 
+/// N3 · execuções à mão (a partir do painel) das tarefas automáticas. Um índice único parcial
+/// (manual_job_runs_one_running, na migração) impede duas execuções da mesma tarefa ao mesmo tempo.
+model ManualJobRun {
+  id              String    @id @db.Uuid
+  job             String
+  status          String    @default("RUNNING")
+  requestedById   String?   @map("requested_by_id") @db.Uuid
+  requestedByName String    @map("requested_by_name")
+  summary         String?
+  error           String?
+  startedAt       DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(6)
+
+  @@index([job, startedAt(sort: Desc)], map: "manual_job_runs_job_idx")
+  @@map("manual_job_runs")
+}
+
 /// A BD de telemetria (uma linha): estado, esquema aplicado e os URLs SELADOS de cada serviço.
 model TelemetryStore {
   id               Int       @id @default(1) @db.SmallInt
@@ -717,6 +734,10 @@ model DatabaseBackup {
   createdAt     DateTime      @default(now()) @map("created_at")
   startedAt     DateTime?     @map("started_at")
   completedAt   DateTime?     @map("completed_at")
+  /// Última vez que a cópia foi reposta com sucesso numa BD temporária (teste de reposição)
+  verifiedAt    DateTime?     @map("verified_at")
+  /// Porque falhou o último teste de reposição (null = não falhou ou ainda não foi testada)
+  verifyError   String?       @map("verify_error")
 
   restores DatabaseRestore[] @relation("RestoredFrom")
 

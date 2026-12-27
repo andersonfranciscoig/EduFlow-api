@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { UTApi, UTFile } from "uploadthing/server";
@@ -23,6 +24,42 @@ export interface BackupStore {
   upload(fileName: string, data: Buffer): Promise<{ key: string; size: number }>;
   download(key: string): Promise<Buffer>;
   delete(keys: string[]): Promise<void>;
+  /** A chave é deste armazenamento? (as cópias antigas podem estar noutro) */
+  owns(key: string): boolean;
+}
+
+/** As chaves da pasta local são o nome do ficheiro; as do UploadThing são aleatórias. */
+const LOCAL_KEY = /^eduflow-backup_[a-zA-Z0-9._-]+\.dump\.enc$/;
+
+/**
+ * Escreve no principal; lê e apaga em quem tiver a chave. Serve para passar da pasta local
+ * para o UploadThing sem perder as cópias antigas (que continuam a ser repostas e apagadas no prazo).
+ */
+export class CombinedBackupStore implements BackupStore {
+  readonly name: string;
+  constructor(
+    private readonly primary: BackupStore,
+    private readonly others: BackupStore[],
+  ) {
+    this.name = [primary, ...others].map((s) => s.name).join(" + ");
+  }
+  private pick(key: string) {
+    const s = [this.primary, ...this.others].find((x) => x.owns(key));
+    if (!s) throw new Error("Esta cópia está noutro armazenamento (não disponível aqui).");
+    return s;
+  }
+  upload(fileName: string, data: Buffer) {
+    return this.primary.upload(fileName, data);
+  }
+  download(key: string) {
+    return this.pick(key).download(key);
+  }
+  async delete(keys: string[]) {
+    for (const s of [this.primary, ...this.others]) await s.delete(keys.filter((k) => s.owns(k)));
+  }
+  owns(key: string) {
+    return [this.primary, ...this.others].some((s) => s.owns(key));
+  }
 }
 
 /**
@@ -69,6 +106,20 @@ export class UploadThingBackupStore implements BackupStore {
   async delete(keys: string[]) {
     if (keys.length) await withoutSecrets("UploadThing", () => this.api.deleteFiles(keys));
   }
+
+  owns(key: string) {
+    return !LOCAL_KEY.test(key);
+  }
+}
+
+/**
+ * O armazenamento configurado. Com o UploadThing, a pasta local fica como armazenamento antigo:
+ * as cópias que já lá estavam continuam a poder ser repostas (onde a pasta existir) e apagadas no prazo.
+ */
+export function backupStoreFromEnv(env: { BACKUP_STORAGE: "uploadthing" | "local"; UPLOADTHING_TOKEN_FILE?: string; UPLOADTHING_ACL: "private" | "public-read"; BACKUP_LOCAL_DIR: string }): BackupStore {
+  const local = new LocalBackupStore(env.BACKUP_LOCAL_DIR);
+  if (env.BACKUP_STORAGE !== "uploadthing") return local;
+  return new CombinedBackupStore(new UploadThingBackupStore(readFileSync(env.UPLOADTHING_TOKEN_FILE!, "utf8"), env.UPLOADTHING_ACL), [local]);
 }
 
 /** Desenvolvimento sem token: uma pasta local. */
@@ -94,5 +145,9 @@ export class LocalBackupStore implements BackupStore {
 
   async delete(keys: string[]) {
     for (const key of keys) await rm(this.file(key), { force: true });
+  }
+
+  owns(key: string) {
+    return LOCAL_KEY.test(key);
   }
 }
