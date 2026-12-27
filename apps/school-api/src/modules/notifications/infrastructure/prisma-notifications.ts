@@ -27,10 +27,19 @@ export interface DeliveryRow {
 export class PrismaNotificationsRepository {
   constructor(private readonly db: PrismaClient) {}
 
-  async inbox(userId: string, limit: number): Promise<InboxRow[]> {
+  /** A caixa (as mais recentes), opcionalmente só destes tipos e/ou só as por ler. */
+  async inbox(userId: string, limit: number, f: { kinds?: string[]; unread?: boolean } = {}): Promise<InboxRow[]> {
+    const kinds = f.kinds ? Prisma.sql`AND kind = ANY(${f.kinds}::text[])` : Prisma.empty;
+    const unread = f.unread ? Prisma.sql`AND read_at IS NULL` : Prisma.empty;
     const r = await this.db.$queryRaw<{ id: string; kind: string; title: string; body: string | null; link: string | null; read_at: Date | null; created_at: Date }[]>`
-      SELECT id, kind, title, body, link, read_at, created_at FROM staff_notifications WHERE user_id = ${userId}::uuid ORDER BY created_at DESC LIMIT ${limit}`;
+      SELECT id, kind, title, body, link, read_at, created_at FROM staff_notifications WHERE user_id = ${userId}::uuid ${kinds} ${unread} ORDER BY created_at DESC LIMIT ${limit}`;
     return r.map((x) => ({ id: x.id, kind: x.kind, title: x.title, body: x.body, link: x.link, readAt: x.read_at, createdAt: x.created_at }));
+  }
+
+  /** Quantas tem a pessoa de cada tipo (e por ler): os filtros da caixa. */
+  kindCounts(userId: string) {
+    return this.db.$queryRaw<{ kind: string; total: number; unread: number }[]>`
+      SELECT kind, count(*)::int AS total, count(*) FILTER (WHERE read_at IS NULL)::int AS unread FROM staff_notifications WHERE user_id = ${userId}::uuid GROUP BY kind`;
   }
 
   async unread(userId: string) {

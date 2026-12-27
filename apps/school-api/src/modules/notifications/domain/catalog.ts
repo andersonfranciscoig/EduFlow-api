@@ -163,6 +163,33 @@ export const KINDS = {
     defaultEmail: true,
     emailAvailable: true,
   },
+  APPLICATIONS: {
+    audience: "STAFF",
+    label: "Inscrições e renovações recebidas",
+    hint: "A família submeteu uma inscrição ou uma renovação, ou reenviou-a com alterações ou com as correções pedidas.",
+    to: "Quem analisa as inscrições (secretaria)",
+    defaultEnabled: true,
+    defaultEmail: false,
+    emailAvailable: true,
+  },
+  ENROLLMENTS: {
+    audience: "STAFF",
+    label: "Matrículas confirmadas",
+    hint: "Uma matrícula ficou confirmada pela família (no modo “pela família”) ou automaticamente, depois de validado o pagamento.",
+    to: "Quem gere as matrículas (secretaria)",
+    defaultEnabled: true,
+    defaultEmail: false,
+    emailAvailable: true,
+  },
+  HR_REQUESTS: {
+    audience: "STAFF",
+    label: "Pedidos de cadastro e fichas de funcionários",
+    hint: "Chegou um pedido de cadastro pela página pública, ou um funcionário submeteu (ou reenviou com as correções) a sua ficha. O email do RH continua a seguir à parte.",
+    to: "O RH (quem vê os pedidos de cadastro ou aprova funcionários)",
+    defaultEnabled: true,
+    defaultEmail: false,
+    emailAvailable: false,
+  },
   DOCUMENT_REQUESTS: {
     audience: "STAFF",
     label: "Pedidos de documentos",
@@ -321,6 +348,89 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS;
 export const isKind = (k: string): k is Kind => k in KINDS;
 export const STAFF_KINDS = (Object.keys(KINDS) as Kind[]).filter((k) => KINDS[k].audience === "STAFF");
+
+/** As categorias para filtrar a caixa (equipa e família). */
+export const CATEGORIES = {
+  SECRETARIA: "Inscrições e matrículas",
+  PRESENCAS: "Presenças e assiduidade",
+  AVALIACAO: "Provas, notas e atividades",
+  FINANCAS: "Pagamentos",
+  DOCUMENTOS: "Documentos",
+  RH: "Recursos humanos",
+  COMUNICACAO: "Avisos e mensagens",
+} as const;
+export type Category = keyof typeof CATEGORIES;
+export const isCategory = (c: string): c is Category => c in CATEGORIES;
+
+/** A categoria de cada tipo (todos os tipos têm uma). */
+export const CATEGORY_OF: Record<Kind, Category> = {
+  TEACHER_OCCURRENCE: "RH",
+  ATTENDANCE_CORRECTED: "PRESENCAS",
+  ATTENDANCE_PENDING: "PRESENCAS",
+  ATTENDANCE_MISSING: "PRESENCAS",
+  SUBSTITUTION: "RH",
+  JUSTIFICATION_SUBMITTED: "RH",
+  ATTENDANCE_ALERT: "PRESENCAS",
+  DAILY_DIGEST: "PRESENCAS",
+  EXAMS: "AVALIACAO",
+  EXAM_INVIGILATION: "AVALIACAO",
+  PAYMENTS: "FINANCAS",
+  GRADES_SUBMITTED: "AVALIACAO",
+  GRADES_RETURNED: "AVALIACAO",
+  GRADES_VALIDATED: "AVALIACAO",
+  MARKS_DEADLINE: "AVALIACAO",
+  MARKS_LATE_REQUESTS: "AVALIACAO",
+  APPLICATIONS: "SECRETARIA",
+  ENROLLMENTS: "SECRETARIA",
+  HR_REQUESTS: "RH",
+  DOCUMENT_REQUESTS: "DOCUMENTOS",
+  MY_DOCUMENTS: "DOCUMENTOS",
+  ANNOUNCEMENTS: "COMUNICACAO",
+  URGENT_ANNOUNCEMENTS: "COMUNICACAO",
+  MESSAGES: "COMUNICACAO",
+  GROUP_ADDED: "COMUNICACAO",
+  FAMILY_MESSAGES: "COMUNICACAO",
+  FAMILY_GROUP_ADDED: "COMUNICACAO",
+  FAMILY_ANNOUNCEMENTS: "COMUNICACAO",
+  APPLICATION_CORRECTION: "SECRETARIA",
+  APPLICATION_APPROVED: "SECRETARIA",
+  APPLICATION_REJECTED: "SECRETARIA",
+  ENROLLED: "SECRETARIA",
+  HANDOVER_INVITED: "SECRETARIA",
+  HANDOVER_DONE: "SECRETARIA",
+  HANDOVER_WELCOME: "SECRETARIA",
+  STUDENT_ATTENDANCE_ALERT: "PRESENCAS",
+  STUDENT_EXAMS: "AVALIACAO",
+  STUDENT_GRADES: "AVALIACAO",
+  STUDENT_ACTIVITIES: "AVALIACAO",
+  PAYMENT: "FINANCAS",
+  PAYMENT_REMINDER: "FINANCAS",
+  DOCUMENT_STATUS: "DOCUMENTOS",
+  FAMILY_DAILY_DIGEST: "PRESENCAS",
+};
+
+/**
+ * Os filtros da caixa a partir do n.º de notificações por tipo da pessoa: as categorias que tem
+ * (com o total e as por ler) e, em cada uma, os tipos. Tipos fora do catálogo ficam de fora.
+ */
+export function inboxFilters(counts: { kind: string; total: number; unread: number }[]) {
+  const byCat = new Map<Category, { total: number; unread: number; kinds: { value: string; label: string; total: number; unread: number }[] }>();
+  for (const c of counts) {
+    if (!isKind(c.kind)) continue;
+    const cat = CATEGORY_OF[c.kind];
+    const e = byCat.get(cat) ?? { total: 0, unread: 0, kinds: [] };
+    e.total += c.total;
+    e.unread += c.unread;
+    e.kinds.push({ value: c.kind, label: KINDS[c.kind].label, total: c.total, unread: c.unread });
+    byCat.set(cat, e);
+  }
+  return (Object.keys(CATEGORIES) as Category[])
+    .filter((k) => byCat.has(k))
+    .map((k) => ({ value: k, label: CATEGORIES[k], ...byCat.get(k)!, kinds: byCat.get(k)!.kinds.sort((a, b) => a.label.localeCompare(b.label, "pt")) }));
+}
+
+/** Os tipos de uma categoria (para filtrar a caixa por categoria). */
+export const kindsOf = (c: Category) => (Object.keys(CATEGORY_OF) as Kind[]).filter((k) => CATEGORY_OF[k] === c);
 
 export const CHANNEL_LABELS = { IN_APP: "Na plataforma", EMAIL: "Email" } as const;
 export const DELIVERY_LABELS = { SENT: "Entregue", FAILED: "Falhou", SKIPPED: "Não enviado" } as const;

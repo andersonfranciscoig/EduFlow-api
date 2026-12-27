@@ -80,7 +80,9 @@ export interface FamilyRepository {
   guardianOf(accountId: string): Promise<{ id: string; fullName: string } | null>;
   record(type: string, subjectId: string, actorId: string | null, details: Record<string, unknown>, now: Date): Promise<void>;
   // ---- notificações (fase H)
-  notifications(accountId: string, limit: number): Promise<NotificationRow[]>;
+  notifications(accountId: string, limit: number, filter?: { kinds?: string[]; unread?: boolean }): Promise<NotificationRow[]>;
+  /** Quantas tem a conta de cada tipo (e por ler): os filtros da caixa. */
+  notificationKindCounts(accountId: string): Promise<{ kind: string; total: number; unread: number }[]>;
   unreadCount(accountId: string): Promise<number>;
   /** Marca como lidas (as indicadas, ou todas com `null`); devolve quantas. */
   markRead(accountId: string, ids: string[] | null, now: Date): Promise<number>;

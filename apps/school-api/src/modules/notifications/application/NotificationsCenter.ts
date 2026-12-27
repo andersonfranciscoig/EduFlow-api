@@ -1,7 +1,7 @@
 import type { Clock } from "../../../../../../libs/kernel/src/application/ports";
 import { DomainError } from "../../../../../../libs/kernel/src/domain/DomainError";
 import { fail, ok, type Result } from "../../../../../../libs/kernel/src/domain/Result";
-import { type Audience, CHANNEL_LABELS, DELIVERY_LABELS, isKind, type Kind, KINDS, STAFF_KINDS } from "../domain/catalog";
+import { type Audience, CATEGORY_OF, CHANNEL_LABELS, DELIVERY_LABELS, inboxFilters, isCategory, isKind, type Kind, KINDS, kindsOf, STAFF_KINDS } from "../domain/catalog";
 import type { PrismaNotificationsRepository } from "../infrastructure/prisma-notifications";
 
 export type NotificationsErrorCode = "INVALID_INPUT" | "FORBIDDEN";
@@ -25,9 +25,18 @@ const SUBJECT = "00000000-0000-0000-0000-00000000a0e1";
 export class NotificationsCenter {
   constructor(private readonly clock: Clock) {}
 
-  async inbox(repo: PrismaNotificationsRepository, userId: string) {
-    const [items, unread] = await Promise.all([repo.inbox(userId, 100), repo.unread(userId)]);
-    return { unread, items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read: !!n.readAt, createdAt: n.createdAt.toISOString() })) };
+  /** A caixa: as últimas 100 (filtradas por categoria ou tipo, e/ou só as por ler) e os filtros com contagens. */
+  async inbox(repo: PrismaNotificationsRepository, userId: string, f: { category?: string; kind?: string; unread?: boolean } = {}) {
+    const kind = f.kind && isKind(f.kind) ? f.kind : null;
+    const category = !kind && f.category && isCategory(f.category) ? f.category : null;
+    const kinds = kind ? [kind] : category ? kindsOf(category) : undefined;
+    const [items, unread, counts] = await Promise.all([repo.inbox(userId, 100, { kinds, unread: !!f.unread }), repo.unread(userId), repo.kindCounts(userId)]);
+    return {
+      unread,
+      filter: { category: kind ? CATEGORY_OF[kind] : category, kind, unread: !!f.unread },
+      filters: inboxFilters(counts),
+      items: items.map((n) => ({ id: n.id, kind: n.kind, kindLabel: isKind(n.kind) ? KINDS[n.kind].label : null, category: isKind(n.kind) ? CATEGORY_OF[n.kind] : null, title: n.title, body: n.body, link: n.link, read: !!n.readAt, createdAt: n.createdAt.toISOString() })),
+    };
   }
 
   unread = async (repo: PrismaNotificationsRepository, userId: string) => ({ unread: await repo.unread(userId) });

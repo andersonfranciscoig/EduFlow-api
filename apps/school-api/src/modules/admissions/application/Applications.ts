@@ -27,6 +27,7 @@ import {
 } from "../domain/applications";
 import { type FormSnapshot, forProcess } from "../domain/forms";
 import { type AdmissionError, admissionError, PROCESS_TYPES } from "../domain/settings";
+import type { StaffNotify } from "../../notifications/infrastructure/notifier";
 import type { AdmissionFormsRepository } from "./forms-ports";
 import type { ApplicationFileRow, ApplicationFileStore, ApplicationRow, ApplicationsMailer, ApplicationsRepository, DecisionRow, OpenYear } from "./applications-ports";
 
@@ -462,7 +463,7 @@ export class Applications {
 
   // ---------------------------------------------------------------- submeter
 
-  async submit(repo: ApplicationsRepository, forms: AdmissionFormsRepository, account: FamilyAccountRow, school: School, id: string, input: { version: number; acceptTerms: boolean; legitimacy?: boolean }) {
+  async submit(repo: ApplicationsRepository, forms: AdmissionFormsRepository, account: FamilyAccountRow, school: School, id: string, input: { version: number; acceptTerms: boolean; legitimacy?: boolean }, staff?: StaffNotify) {
     const found = await this.own(repo, account, id);
     if (!found.ok) return found;
     const app = found.value;
@@ -529,6 +530,24 @@ export class Applications {
         await this.mailer.submitted({ to: { email: account.email, name: account.fullName }, school, number: outcome.number, studentName: String(fullName), yearName, classLabel: cls ? classLabelOf(cls) : "" });
       } catch {
         /* o aviso não impede a submissão (fica no histórico e na área da família) */
+      }
+    }
+    // a secretaria (quem analisa) fica a saber: nova, alterada enquanto à espera, ou com as correções feitas
+    if (staff) {
+      const what = app.processType === "RENOVACAO" ? "renovação" : "inscrição";
+      const What = what === "renovação" ? "Renovação" : "Inscrição";
+      const title = first ? `Nova ${what}: ${String(fullName)}` : app.status === "CORRECTION_REQUIRED" ? `${What} corrigida: ${String(fullName)}` : `${What} alterada pela família: ${String(fullName)}`;
+      try {
+        await staff.notify({
+          kind: "APPLICATIONS",
+          permissions: ["admissions.applications.review"],
+          title,
+          body: `N.º ${outcome.number}${cls ? ` · ${classLabelOf(cls)}` : ""}${yearName ? ` · ${yearName}` : ""} · por ${account.fullName}`,
+          link: `/secretaria/inscricoes/${app.id}`,
+          dedupeKey: `application:${app.id}:${app.version}`,
+        });
+      } catch {
+        /* o aviso à equipa não impede a submissão */
       }
     }
     return ok({ number: outcome.number, status: "SUBMITTED" as const, statusLabel: APPLICATION_STATUS.SUBMITTED });

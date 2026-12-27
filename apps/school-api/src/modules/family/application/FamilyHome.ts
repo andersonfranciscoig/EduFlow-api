@@ -2,6 +2,7 @@ import type { Clock, IdGenerator } from "../../../../../../libs/kernel/src/appli
 import { EmailAddress, FullName, PhoneNumber } from "../../../../../../libs/kernel/src/domain/contact";
 import { fail, ok } from "../../../../../../libs/kernel/src/domain/Result";
 import { ACCOUNT_KINDS, ageOn, canAccessStudent, familyError, isAdult, luandaToday, STUDENT_STATUS_LABELS } from "../domain/family";
+import { CATEGORY_OF, inboxFilters, isCategory, isKind, KINDS, kindsOf } from "../../notifications/domain/catalog";
 import type { FamilyAccountRow, FamilyMailer, FamilyRepository, School } from "./ports";
 
 const NOTIFICATIONS_SHOWN = 60;
@@ -86,11 +87,17 @@ export class FamilyHome {
 
   // ---------------------------------------------------------------- notificações
 
-  async notifications(repo: FamilyRepository, account: FamilyAccountRow) {
-    const [items, unread] = await Promise.all([repo.notifications(account.id, NOTIFICATIONS_SHOWN), repo.unreadCount(account.id)]);
+  /** As mais recentes (filtradas por categoria ou tipo, e/ou só as por ler) e os filtros com contagens. */
+  async notifications(repo: FamilyRepository, account: FamilyAccountRow, f: { category?: string; kind?: string; unread?: boolean } = {}) {
+    const kind = f.kind && isKind(f.kind) ? f.kind : null;
+    const category = !kind && f.category && isCategory(f.category) ? f.category : null;
+    const kinds = kind ? [kind] : category ? kindsOf(category) : undefined;
+    const [items, unread, counts] = await Promise.all([repo.notifications(account.id, NOTIFICATIONS_SHOWN, { kinds, unread: !!f.unread }), repo.unreadCount(account.id), repo.notificationKindCounts(account.id)]);
     return {
       unread,
-      items: items.map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, read: !!n.readAt, createdAt: n.createdAt.toISOString() })),
+      filter: { category: kind ? CATEGORY_OF[kind] : category, kind, unread: !!f.unread },
+      filters: inboxFilters(counts),
+      items: items.map((n) => ({ id: n.id, kind: n.kind, kindLabel: isKind(n.kind) ? KINDS[n.kind].label : null, category: isKind(n.kind) ? CATEGORY_OF[n.kind] : null, title: n.title, body: n.body, link: n.link, read: !!n.readAt, createdAt: n.createdAt.toISOString() })),
     };
   }
 

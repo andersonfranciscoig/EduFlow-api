@@ -19,7 +19,9 @@ const kindPipe = new ZodValidationPipe(z.string().regex(/^[A-Z_]{3,40}$/, "Tipo 
 const listQuery = new ZodValidationPipe(
   z.object({ tipo: z.string().max(40).optional(), estado: z.string().max(10).optional(), canal: z.string().max(10).optional(), publico: z.string().max(10).optional(), pagina: z.coerce.number().int().min(1).max(1000).optional() }),
 );
-const actorOf = (u: SchoolAccess): NotifyActor => ({ id: u.id, role: u.role, isOwner: u.isOwner, support: u.support ? { mode: u.support.mode } : undefined });
+export const inboxSchema = z.object({ categoria: z.string().max(20).optional(), tipo: z.string().max(40).optional(), porLer: z.string().max(1).optional() });
+const inboxQuery = new ZodValidationPipe(inboxSchema);
+const actorOf =(u: SchoolAccess): NotifyActor => ({ id: u.id, role: u.role, isOwner: u.isOwner, support: u.support ? { mode: u.support.mode } : undefined });
 
 /**
  * Notificações da equipa. A caixa e as preferências são de cada pessoa (professores incluídos).
@@ -39,9 +41,9 @@ export class NotificationsController {
 
   @Get()
   @TeacherMay()
-  @ApiOperation({ summary: "A minha caixa (as últimas 100) e o n.º por ler" })
-  inbox(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess) {
-    return this.center.inbox(this.repo(t), u.id);
+  @ApiOperation({ summary: "A minha caixa (as últimas 100), o n.º por ler e os filtros (categoria, tipo, só por ler)" })
+  inbox(@CurrentTenant() t: TenantContext, @CurrentUser() u: SchoolAccess, @Query(inboxQuery) q: z.infer<typeof inboxSchema>) {
+    return this.center.inbox(this.repo(t), u.id, { category: q.categoria, kind: q.tipo, unread: q.porLer === "1" });
   }
 
   @Get("unread")
