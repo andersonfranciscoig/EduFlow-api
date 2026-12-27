@@ -32,6 +32,31 @@ migrações e não faz restauros: isso continua no provisioner.
 O `scripts/prod/provisioner-local.sh` passa a usar o mesmo UploadThing quando existe o token. As cópias
 antigas da pasta `secrets-prod/backups` continuam a poder ser repostas a partir deste computador.
 
+## Correr agora, a partir do painel (N3)
+
+Painel → **Tarefas** → *Cópias de segurança*. Há duas formas, e a equipa escolhe a que quer usar:
+
+| Forma | Como |
+|---|---|
+| **Botão no painel** | O platform-api pede ao GitHub uma execução do `backups.yml` no `main`. Precisa de um token. Com ele, o painel mostra também as últimas execuções do GitHub. |
+| **À mão** | Funciona sempre, mesmo sem token. No GitHub: Actions → *Cópias de segurança* → *Run workflow*. Ou neste computador: `bash scripts/prod/provisioner-local.sh`. O painel mostra o estado: colégios com cópia nas últimas 26 h, falhas em 24 h, cópias em fila e a última cópia. |
+
+Configurar o botão é opcional:
+
+1. No GitHub, ir a Settings → Developer settings → *Fine-grained tokens*. Criar um token **só** para o repositório `EduFlow-api`, só com a permissão **Actions: Read and write** e com data de validade.
+2. No Render (`eduflow-platform-api`), criar o *Secret File* `github-actions.token` com o token e a variável `GITHUB_ACTIONS_TOKEN_FILE=/etc/secrets/github-actions.token`.
+3. Para voltar ao modo manual, basta apagar o ficheiro.
+
+O token só é lido pelo platform-api. Nunca vai para a base de dados, para as respostas da API nem para os registos.
+
+A mesma página permite correr à mão as outras tarefas automáticas, que no plano gratuito não correm enquanto os serviços dormem:
+- os prazos do email corporativo e o fim das subscrições;
+- os alertas de segurança;
+- as tarefas diárias dos colégios;
+- o retrato diário para a monitorização.
+
+Para as tarefas dos colégios, o platform-api precisa de `SCHOOL_API_URL`. O pedido vai assinado com a chave dos bilhetes de suporte, numa audiência própria (`eduflow:school-jobs`), por isso não são precisos segredos novos.
+
 ## Recuperar
 
 ### Um colégio perdeu ou estragou dados

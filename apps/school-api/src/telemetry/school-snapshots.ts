@@ -47,16 +47,26 @@ export class SchoolSnapshots implements OnApplicationBootstrap, OnModuleDestroy 
     if (this.timer) clearInterval(this.timer);
   }
 
-  /** Uma volta: os colégios ativos que ainda não têm o retrato de hoje. */
-  async tick() {
-    if (this.busy) return;
+  /**
+   * Uma volta: os colégios ativos que ainda não têm o retrato de hoje. À mão (painel, N3) com force:
+   * tira um retrato novo de todos (o painel usa o último do dia).
+   */
+  async tick(force = false): Promise<{ ran: boolean; configured: boolean; schools: number; sent: number; failed: number }> {
+    const r = { ran: false, configured: true, schools: 0, sent: 0, failed: 0 };
+    if (this.busy) return r;
     this.busy = true;
+    r.ran = true;
     try {
       const out = await this.telemetry.executor();
-      if (!out) return; // telemetria por configurar
+      if (!out) {
+        r.configured = false;
+        return r; // telemetria por configurar
+      }
       const day = luandaDay();
-      for (const slug of await this.directory.activeSlugs()) {
-        if (this.done.get(slug) === day) continue;
+      const slugs = await this.directory.activeSlugs();
+      r.schools = slugs.length;
+      for (const slug of slugs) {
+        if (!force && this.done.get(slug) === day) continue;
         try {
           const entry = await this.directory.findBySlug(slug);
           if (!entry) continue;
@@ -69,22 +79,26 @@ export class SchoolSnapshots implements OnApplicationBootstrap, OnModuleDestroy 
             c.family_total, c.family_active, c.family_pending, c.family_never_logged, c.family_seen_7d, c.family_seen_30d, c.students_total, c.students_enrolled, c.employees_total,
           );
           this.done.set(slug, day);
+          r.sent++;
         } catch (e) {
+          r.failed++;
           const code = (e as { meta?: { code?: string }; code?: string }).meta?.code;
           if (code === "42P01") {
             // BD de telemetria ainda no esquema v1 (o provisioner atualiza-a) ou colégio sem as tabelas: avisa uma vez
             if (!this.warned) this.logger.warn(`retratos dos colégios ainda não disponíveis (${(e as Error).message.split("\n").pop()})`);
             this.warned = true;
-            return;
+            return r;
           }
           this.logger.warn(`retrato de ${slug} falhou: ${(e as Error).message}`);
         }
       }
     } catch (e) {
+      r.failed++;
       this.logger.warn(`retratos dos colégios: ${(e as Error).message}`);
     } finally {
       this.busy = false;
     }
+    return r;
   }
 
   private async count(db: TenantClient): Promise<Counts> {

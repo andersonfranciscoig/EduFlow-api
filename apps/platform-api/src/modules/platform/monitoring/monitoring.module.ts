@@ -42,6 +42,6 @@ import { MonitoringController } from "./presentation/monitoring.controller";
         new SecurityAlerts(prisma, telemetry, mailer, config.get("FRONTEND_URL", { infer: true })),
     },
   ],
-  exports: [PlatformTelemetry, EmailInsights],
+  exports: [PlatformTelemetry, EmailInsights, SecurityAlerts],
 })
 export class MonitoringModule {}

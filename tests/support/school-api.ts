@@ -153,6 +153,11 @@ export class SchoolApiHarness {
     return (await this.call("POST", "/auth/support/exchange", { school, body: { ticket } })).body.accessToken;
   }
 
+  /** N3 · um pedido de tarefa assinado pela "plataforma" (a mesma chave dos bilhetes, outra audiência). */
+  jobToken(job: string, o: { audience?: string; expiresIn?: number } = {}) {
+    return this.supportJwt.signAsync({ job, name: "Equipa de Teste" }, { subject: randomUUID(), issuer: "eduflow:platform", audience: o.audience ?? "eduflow:school-jobs", expiresIn: o.expiresIn ?? 60 });
+  }
+
   async call(method: string, url: string, o: { school: TestSchool; token?: string; body?: unknown; form?: FormData }): Promise<Reply> {
     const r = await fetch(`${this.base}${url}`, {
       method,

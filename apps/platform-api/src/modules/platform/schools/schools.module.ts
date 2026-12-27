@@ -246,5 +246,7 @@ import {
     SchoolOwnerGuard,
     EmailDeadlineSweeper,
   ],
+  // N3: os prazos e o fim das subscrições também se correm à mão (Tarefas)
+  exports: [SchoolPayments],
 })
 export class SchoolsModule {}

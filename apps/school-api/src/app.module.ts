@@ -14,6 +14,7 @@ import { FiscalModule } from "./modules/fiscal/fiscal.module";
 import { FinanceModule } from "./modules/finance/finance.module";
 import { GradingModule } from "./modules/grading/grading.module";
 import { ActivitiesModule } from "./modules/activities/activities.module";
+import { InternalJobsModule } from "./internal/internal-jobs.module";
 import { HrModule } from "./modules/hr/hr.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
@@ -68,6 +69,8 @@ class HealthController {
     DocumentsModule,
     CommunicationModule,
     NotificationsModule,
+    // N3 · as tarefas automáticas corridas à mão pelo painel (pedido assinado do platform-api)
+    InternalJobsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
