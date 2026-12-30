@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { securityHeaders } from "../../../libs/kernel/src/presentation/security-headers";
 import { signedClientIp } from "../../../libs/kernel/src/presentation/signed-client-ip";
 import { AppModule } from "./app.module";
 import { PlatformTelemetry } from "./modules/platform/monitoring/infrastructure/platform-telemetry";
@@ -22,6 +23,7 @@ async function bootstrap() {
   // telemetria: cada pedido conta (só agregados; nunca atrasa a resposta)
   app.use(app.get(PlatformTelemetry).middleware);
   app.disable("x-powered-by");
+  app.use(securityHeaders(config.get("NODE_ENV", { infer: true }) === "production"));
   app.enableCors({ origin: config.get("FRONTEND_URL", { infer: true }), credentials: true });
   app.enableShutdownHooks();
 

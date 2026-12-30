@@ -5,6 +5,7 @@ import { daysTo, type NewOrder, type PaymentMethod, type School, subscriptionSta
 import type { SchoolRepository } from "../domain/SchoolRepository";
 import type { BillingTeam, CodeGenerator, PlanCatalog, SchoolDatabasePort, SchoolNotifier, SchoolSettings } from "./ports";
 import { toPortalView, toSchoolDetail, toSchoolSummary } from "./school-dto";
+import { checkProof } from "../domain/proof-file";
 
 const ALLOWED_PROOF_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 /** O dia em Luanda (AAAA-MM-DD). */
@@ -116,6 +117,9 @@ export class SchoolPayments {
     if (input.file.content.length === 0 || input.file.content.length > MAX_PROOF_BYTES) {
       return fail(schoolError("INVALID_PROOF", "O comprovativo tem de ter no máximo 5 MB."));
     }
+    // o conteúdo tem de ser mesmo um PDF ou uma imagem (o tipo indicado pelo browser não chega)
+    const checked = checkProof(input.file);
+    if (!checked.ok) return fail(schoolError("INVALID_PROOF", "O ficheiro não é um PDF ou uma imagem (JPG, PNG) válidos."));
     // valida o estado ANTES de gravar o ficheiro
     const order = school.value.currentOrder;
     if (order?.status !== "AWAITING_PAYMENT" || order.instructions?.method !== "TRANSFER") {
@@ -132,7 +136,7 @@ export class SchoolPayments {
       return fail(schoolError("INVALID_PROOF", "Este número de transação já foi usado noutro pagamento. Confirme-o no comprovativo."));
     }
 
-    const stored = await this.storage.save(`proofs/${schoolId}`, input.file).catch((e: unknown) => {
+    const stored = await this.storage.save(`proofs/${schoolId}`, checked.file).catch((e: unknown) => {
       console.error(`[comprovativos] não foi possível guardar: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
       return null;
     });

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { PrismaClient } from ".prisma/platform-client";
 import type { FileStorage } from "../../../../../../../libs/kernel/src/application/ports";
+import { checkProof } from "../domain/proof-file";
 import { fail, ok, type Result } from "../../../../../../../libs/kernel/src/domain/Result";
 import type { Mailer } from "../../../../../../../libs/kernel/src/infrastructure/mail";
 import { platformEmailHtml } from "../../verification/infrastructure/platform-mail";
@@ -151,6 +152,9 @@ export class EmailCredits {
     if (o.status !== "AWAITING_PAYMENT") return err("INVALID_STATE", "Este pedido não está à espera de pagamento.");
     if (!ALLOWED_PROOF_TYPES.has(input.file.mimeType)) return err("INVALID_PROOF", "O comprovativo tem de ser PDF ou imagem (JPG, PNG).");
     if (!input.file.content.length || input.file.content.length > MAX_CREDIT_PROOF_BYTES) return err("INVALID_PROOF", "O comprovativo tem de ter no máximo 5 MB.");
+    // o conteúdo tem de ser mesmo um PDF ou uma imagem (o tipo indicado pelo browser não chega)
+    const checked = checkProof(input.file);
+    if (!checked.ok) return err("INVALID_PROOF", "O ficheiro não é um PDF ou uma imagem (JPG, PNG) válidos.");
     const tx = input.transactionNumber.trim();
     if (tx.length < 4) return err("INVALID_PROOF", "Indique o número da transação.");
     if (input.paidOn && input.paidOn > luandaDay(new Date())) return err("INVALID_PROOF", "A data do pagamento não pode ser no futuro.");
@@ -160,7 +164,7 @@ export class EmailCredits {
       (await this.db.emailCreditOrder.count({ where: { bankIban: account.iban, transactionNumber: tx, status: { not: "CANCELLED" }, NOT: { id: o.id } } })) +
       (await this.db.subscriptionOrder.count({ where: { bankIban: account.iban, transactionNumber: tx } }));
     if (reused) return err("INVALID_PROOF", "Este número de transação já foi usado noutro pagamento. Confirme-o no comprovativo.");
-    const stored = await this.storage.save(`email-credits/${schoolId}`, input.file).catch(() => null);
+    const stored = await this.storage.save(`email-credits/${schoolId}`, checked.file).catch(() => null);
     if (!stored) return err("STORAGE_UNAVAILABLE", "Não foi possível guardar o comprovativo agora. Tente de novo dentro de instantes.");
     await this.db.emailCreditOrder.update({
       where: { id: o.id },

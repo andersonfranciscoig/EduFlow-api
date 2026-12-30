@@ -77,6 +77,10 @@ test("criar um colégio: do registo ao colégio ativo, com a BD pedida ao provis
   form.set("kind", "TRANSFERENCIA");
   form.set("paidOn", "2026-12-20");
   form.set("bankAccountId", bank.body.id);
+  // um ficheiro disfarçado (HTML com nome e tipo de PDF) é recusado: conta o conteúdo, não o que o browser diz
+  form.set("proof", new Blob(["<html><script>alert(1)</script></html>"], { type: "application/pdf" }), "comprovativo.pdf");
+  const disguised = await api.call("POST", "/schools/me/payment/proof", { token: ownerToken, form });
+  assert.equal(disguised.body.code, "INVALID_PROOF", JSON.stringify(disguised.body));
   form.set("proof", new Blob(["%PDF-1.4\n%comprovativo\n%%EOF\n"], { type: "application/pdf" }), "comprovativo.pdf");
   const sent = await api.call("POST", "/schools/me/payment/proof", { token: ownerToken, form });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
